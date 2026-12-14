@@ -170,8 +170,60 @@ export interface WaNotification {
   santriName: string;
   recipientPhone: string;
   waliEmail: string;
-  eventType: 'purchase' | 'topup' | 'pin_lock' | 'card_replace';
+  eventType: 'purchase' | 'topup' | 'pin_lock' | 'card_replace' | 'service_fee';
   message: string;
   status: 'sent';
   createdAt?: Timestamp;
 }
+
+export interface ServiceFeeRecord {
+  id: string;
+  periodKey: string;
+  santriId: string;
+  santriName: string;
+  nis: string;
+  amount: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  note: string;
+  processedByEmail: string;
+  waliEmail: string;
+  createdAt?: Timestamp;
+}
+
+export interface PesantrenSettings {
+  schoolName: string;
+  address: string;
+  phone: string;
+  email: string;
+  contactPerson: string;
+  legalNote: string;
+  serviceHours: string;
+  instagramHandle?: string;
+  youtubeName?: string;
+  websiteUrl?: string;
+  monthlyServiceFee?: number;
+  monthlyServiceFeeEnabled?: boolean;
+  monthlyServiceFeeAutoCollect?: boolean;
+  monthlyServiceFeeBillingDay?: number;
+  monthlyServiceFeeNote?: string;
+  updatedAt?: Timestamp;
+}
+
+export const DEFAULT_PESANTREN_SETTINGS: PesantrenSettings = {
+  schoolName: 'YAYASAN PONDOK PESANTREN AL-HIDAYAH',
+  address: 'Jl. Madrasah SK 21 Dusun Tri Mulya RT13/RW00, Kec. Rantau Rasau',
+  phone: '08137736907',
+  email: 'alhidayah.tjt@gmail.com',
+  contactPerson: 'Bagian Keuangan & Bendahara Pondok',
+  legalNote: 'Akta Notaris & Izin Operasional Yayasan Terdaftar Resmi',
+  serviceHours: 'Senin–Sabtu, 07.30–16.00 WIB',
+  instagramHandle: '@alhidayah.tjt',
+  youtubeName: 'Al-Hidayah Media Official',
+  websiteUrl: 'alhidayah-rantaurasau.id',
+  monthlyServiceFee: 2000,
+  monthlyServiceFeeEnabled: true,
+  monthlyServiceFeeAutoCollect: true,
+  monthlyServiceFeeBillingDay: 1,
+  monthlyServiceFeeNote: 'Biaya layanan & pemeliharaan sistem SantriPay',
+};

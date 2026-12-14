@@ -7,6 +7,7 @@ import type {
   LedgerTransaction,
   SantriCard,
   SantriProfile,
+  ServiceFeeRecord,
   TopupRecord,
 } from '../types.ts';
 
@@ -14,12 +15,14 @@ interface KioskMandiriViewProps {
   santriList: SantriProfile[];
   transactions: LedgerTransaction[];
   topups: TopupRecord[];
+  serviceFees?: ServiceFeeRecord[];
 }
 
 export const KioskMandiriView: React.FC<KioskMandiriViewProps> = ({
   santriList,
   transactions,
   topups,
+  serviceFees = [],
 }) => {
   const [scanned, setScanned] = useState<{ santri: SantriProfile; card: SantriCard } | null>(null);
   const [pinInput, setPinInput] = useState('');
@@ -107,8 +110,20 @@ export const KioskMandiriView: React.FC<KioskMandiriViewProps> = ({
         ts: tp.createdAt?.toMillis ? tp.createdAt.toMillis() : 0,
         createdAt: tp.createdAt,
       }));
-    return [...txItems, ...topItems].sort((a, b) => b.ts - a.ts).slice(0, 5);
-  }, [scanned, transactions, topups]);
+    const feeItems = serviceFees
+      .filter((sf) => sf.santriId === scanned.santri.id)
+      .map((sf) => ({
+        id: `sf-${sf.id}`,
+        type: 'out' as const,
+        title: `Biaya Layanan (${sf.periodKey})`,
+        subtitle: sf.note,
+        amount: sf.amount,
+        balanceAfter: sf.balanceAfter,
+        ts: sf.createdAt?.toMillis ? sf.createdAt.toMillis() : 0,
+        createdAt: sf.createdAt,
+      }));
+    return [...txItems, ...topItems, ...feeItems].sort((a, b) => b.ts - a.ts).slice(0, 5);
+  }, [scanned, transactions, topups, serviceFees]);
 
   if (verified && scanned) {
     const liveSantri =

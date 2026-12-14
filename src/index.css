@@ -25,4 +25,7 @@
   .print-only {
     display: block !important;
   }
+  body {
+    background: #ffffff !important;
+  }
 }

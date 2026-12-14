@@ -1,12 +1,20 @@
 import React, { useState } from 'react';
-import { Printer, RefreshCw, ShieldAlert, X } from 'lucide-react';
+import { FileDown, Printer, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import { QrCodeView } from './QrCodeView.tsx';
+import { exportSingleSantriCardPdf } from '../lib/cardPdf.ts';
 import { formatIDR } from '../lib/crypto.ts';
-import type { SantriCard, SantriProfile } from '../types.ts';
+import {
+  DEFAULT_PESANTREN_SETTINGS,
+  type PesantrenSettings,
+  type SantriCard,
+  type SantriProfile,
+} from '../types.ts';
 
 interface SantriCardPreviewModalProps {
   santri: SantriProfile;
   activeCard?: SantriCard;
+  schoolName?: string;
+  pesantrenSettings?: PesantrenSettings;
   onClose: () => void;
   onReplaceCard?: (santri: SantriProfile, reason: string) => Promise<void>;
   canManage?: boolean;
@@ -15,6 +23,8 @@ interface SantriCardPreviewModalProps {
 export const SantriCardPreviewModal: React.FC<SantriCardPreviewModalProps> = ({
   santri,
   activeCard,
+  schoolName,
+  pesantrenSettings = DEFAULT_PESANTREN_SETTINGS,
   onClose,
   onReplaceCard,
   canManage = false,
@@ -22,6 +32,24 @@ export const SantriCardPreviewModal: React.FC<SantriCardPreviewModalProps> = ({
   const [reason, setReason] = useState('Kartu fisik hilang');
   const [replacing, setReplacing] = useState(false);
   const [showReplaceForm, setShowReplaceForm] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+
+  const effectiveSettings: PesantrenSettings = schoolName
+    ? { ...pesantrenSettings, schoolName }
+    : pesantrenSettings;
+
+  const handleDownloadPdf = async () => {
+    setPdfError(null);
+    setExportingPdf(true);
+    try {
+      await exportSingleSantriCardPdf(santri, activeCard, effectiveSettings);
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : 'Gagal membuat file PDF kartu.');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
   const handleReplace = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,8 +91,8 @@ export const SantriCardPreviewModal: React.FC<SantriCardPreviewModalProps> = ({
           <div className="rounded-xl border border-slate-200 bg-gradient-to-br from-emerald-900 via-emerald-800 to-slate-900 text-white p-5 flex flex-col justify-between min-h-[228px]">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-emerald-200 tracking-wide">
-                  Pondok Pesantren Darussalam
+                <p className="text-[11px] font-medium text-emerald-200 tracking-wide leading-snug">
+                  {effectiveSettings.schoolName}
                 </p>
                 <p className="text-sm font-semibold text-white">Kartu Santri Cashless</p>
               </div>
@@ -181,6 +209,12 @@ export const SantriCardPreviewModal: React.FC<SantriCardPreviewModalProps> = ({
           </form>
         )}
 
+        {pdfError && (
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 no-print">
+            {pdfError}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 no-print">
           {canManage && onReplaceCard ? (
             <button
@@ -195,14 +229,23 @@ export const SantriCardPreviewModal: React.FC<SantriCardPreviewModalProps> = ({
             <div />
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 text-white hover:bg-emerald-800 rounded-lg text-sm font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 rounded-lg text-sm font-medium transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              Cetak Kartu QR
+              Print Browser
+            </button>
+            <button
+              type="button"
+              disabled={exportingPdf}
+              onClick={handleDownloadPdf}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 text-white hover:bg-emerald-800 rounded-lg text-sm font-medium transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              <FileDown className="w-4 h-4" />
+              {exportingPdf ? 'Membuat PDF...' : 'Unduh Kartu PDF'}
             </button>
           </div>
         </div>

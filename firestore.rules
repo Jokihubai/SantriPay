@@ -228,9 +228,66 @@ service cloud.firestore {
         && data.santriName is string && data.santriName.size() >= 1 && data.santriName.size() <= 120
         && data.recipientPhone is string && data.recipientPhone.size() >= 4 && data.recipientPhone.size() <= 32
         && data.waliEmail is string && data.waliEmail.size() >= 3 && data.waliEmail.size() <= 160
-        && data.eventType in ['purchase', 'topup', 'pin_lock', 'card_replace']
+        && data.eventType in ['purchase', 'topup', 'pin_lock', 'card_replace', 'service_fee']
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
         && data.status == 'sent'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPesantrenSettings(data) {
+      return data.keys().hasAll([
+          'schoolName', 'address', 'phone', 'email',
+          'contactPerson', 'legalNote', 'serviceHours', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'schoolName', 'address', 'phone', 'email',
+          'contactPerson', 'legalNote', 'serviceHours',
+          'instagramHandle', 'youtubeName', 'websiteUrl',
+          'monthlyServiceFee', 'monthlyServiceFeeEnabled',
+          'monthlyServiceFeeAutoCollect', 'monthlyServiceFeeBillingDay',
+          'monthlyServiceFeeNote',
+          'updatedAt'
+        ])
+        && data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 160
+        && data.address is string && data.address.size() >= 4 && data.address.size() <= 300
+        && data.phone is string && data.phone.size() >= 4 && data.phone.size() <= 32
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.contactPerson is string && data.contactPerson.size() >= 1 && data.contactPerson.size() <= 120
+        && data.legalNote is string && data.legalNote.size() >= 1 && data.legalNote.size() <= 200
+        && data.serviceHours is string && data.serviceHours.size() >= 1 && data.serviceHours.size() <= 120
+        && (!('instagramHandle' in data) || (data.instagramHandle is string && data.instagramHandle.size() <= 100))
+        && (!('youtubeName' in data) || (data.youtubeName is string && data.youtubeName.size() <= 120))
+        && (!('websiteUrl' in data) || (data.websiteUrl is string && data.websiteUrl.size() <= 160))
+        && (!('monthlyServiceFee' in data) || (data.monthlyServiceFee is number && data.monthlyServiceFee >= 0))
+        && (!('monthlyServiceFeeEnabled' in data) || data.monthlyServiceFeeEnabled is bool)
+        && (!('monthlyServiceFeeAutoCollect' in data) || data.monthlyServiceFeeAutoCollect is bool)
+        && (!('monthlyServiceFeeBillingDay' in data) || (data.monthlyServiceFeeBillingDay is number && data.monthlyServiceFeeBillingDay >= 1 && data.monthlyServiceFeeBillingDay <= 28))
+        && (!('monthlyServiceFeeNote' in data) || (data.monthlyServiceFeeNote is string && data.monthlyServiceFeeNote.size() <= 120))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidServiceFee(data) {
+      return data.keys().hasAll([
+          'periodKey', 'santriId', 'santriName', 'nis',
+          'amount', 'balanceBefore', 'balanceAfter', 'note',
+          'processedByEmail', 'waliEmail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'periodKey', 'santriId', 'santriName', 'nis',
+          'amount', 'balanceBefore', 'balanceAfter', 'note',
+          'processedByEmail', 'waliEmail', 'createdAt'
+        ])
+        && data.periodKey is string && data.periodKey.size() == 7 && data.periodKey.matches('^\\d{4}-\\d{2}$')
+        && isValidId(data.santriId)
+        && data.santriName is string && data.santriName.size() >= 1 && data.santriName.size() <= 120
+        && data.nis is string && data.nis.size() >= 1 && data.nis.size() <= 32
+        && data.amount is number && data.amount > 0
+        && data.balanceBefore is number && data.balanceBefore >= 0
+        && data.balanceAfter is number && data.balanceAfter >= 0
+        && data.balanceBefore - data.amount == data.balanceAfter
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 120
+        && data.processedByEmail is string && data.processedByEmail.size() >= 3 && data.processedByEmail.size() <= 160
+        && data.waliEmail is string && data.waliEmail.size() >= 3 && data.waliEmail.size() <= 160
         && data.createdAt is timestamp;
     }
 
@@ -414,6 +471,28 @@ service cloud.firestore {
           existsAfter(/databases/$(database)/documents/santri_profiles/$(incoming().santriId))
         )
         && (isStaff() || isWaliOf(incoming().waliEmail));
+      allow update, delete: if false;
+    }
+
+    match /pesantren_settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'profile';
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && isValidId(settingId)
+        && settingId == 'profile'
+        && isValidPesantrenSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /service_fees/{feeId} {
+      allow get: if isStaff() || (isSignedIn() && existing().waliEmail == request.auth.token.email);
+      allow list: if isStaff() || (isSignedIn() && resource.data.waliEmail == request.auth.token.email);
+      allow create: if isAdmin()
+        && isValidId(feeId)
+        && isValidServiceFee(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/santri_profiles/$(incoming().santriId));
       allow update, delete: if false;
     }
   }

@@ -33,6 +33,7 @@ import {
   UserRole,
   type CatalogItem,
   type Merchant,
+  type PesantrenSettings,
   type SantriCard,
   type SantriProfile,
   type UserAccount,
@@ -65,7 +66,15 @@ export async function bootstrapUserSession(user: User): Promise<UserAccount> {
   try {
     const userSnap = await getDoc(userRef);
     if (userSnap.exists()) {
-      return { id: userSnap.id, ...(userSnap.data() as Omit<UserAccount, 'id'>) };
+      const existingData = userSnap.data() as Omit<UserAccount, 'id'>;
+      if (email === BOOTSTRAP_ADMIN_EMAIL && existingData.role !== UserRole.ADMIN) {
+        await updateDoc(userRef, {
+          role: UserRole.ADMIN,
+          updatedAt: serverTimestamp(),
+        });
+        return { id: userSnap.id, ...existingData, role: UserRole.ADMIN };
+      }
+      return { id: userSnap.id, ...existingData };
     }
 
     const assignedRole = email === BOOTSTRAP_ADMIN_EMAIL ? UserRole.ADMIN : UserRole.WALI;
@@ -220,7 +229,7 @@ export async function seedDemoPesantrenData(adminEmail: string): Promise<boolean
         totalSettled: 1450000,
       },
       {
-        merchantName: 'Koperasi Pondok Darussalam',
+        merchantName: 'Koperasi Pondok Al-Hidayah',
         category: MerchantCategory.KOPERASI,
         kasirName: 'Mbak Sari',
         kasirEmail: 'koperasi@pesantren.id',
@@ -1137,4 +1146,204 @@ export async function syncVerifiedOfflinePurchase(input: {
     handleFirestoreError(error, OperationType.WRITE, `transactions/sync/${input.santriId}`);
   }
 }
+
+export async function savePesantrenSettings(
+  input: Omit<PesantrenSettings, 'updatedAt'>
+): Promise<void> {
+  const schoolName = input.schoolName.trim().slice(0, 160);
+  const address = input.address.trim().slice(0, 300);
+  const phone = input.phone.trim().slice(0, 32);
+  const email = input.email.trim().slice(0, 160);
+  const contactPerson = input.contactPerson.trim().slice(0, 120);
+  const legalNote = input.legalNote.trim().slice(0, 200);
+  const serviceHours = input.serviceHours.trim().slice(0, 120);
+
+  if (schoolName.length < 2 || address.length < 4 || phone.length < 4 || email.length < 3) {
+    throw new Error('Nama pesantren, alamat, nomor HP, dan email wajib diisi dengan benar.');
+  }
+
+  const payload: Record<string, unknown> = {
+    schoolName,
+    address,
+    phone,
+    email,
+    contactPerson: contactPerson || 'Bendahara Pondok',
+    legalNote: legalNote || 'Yayasan Terdaftar Resmi',
+    serviceHours: serviceHours || 'Senin–Sabtu, 07.30–16.00 WIB',
+    updatedAt: serverTimestamp(),
+  };
+
+  if (input.instagramHandle !== undefined) {
+    payload.instagramHandle = input.instagramHandle.trim().slice(0, 100);
+  }
+  if (input.youtubeName !== undefined) {
+    payload.youtubeName = input.youtubeName.trim().slice(0, 120);
+  }
+  if (input.websiteUrl !== undefined) {
+    payload.websiteUrl = input.websiteUrl.trim().slice(0, 160);
+  }
+  if (input.monthlyServiceFee !== undefined) {
+    const cleanFee = Math.max(0, Math.round(Number(input.monthlyServiceFee) || 0));
+    payload.monthlyServiceFee = cleanFee;
+  }
+  if (input.monthlyServiceFeeEnabled !== undefined) {
+    payload.monthlyServiceFeeEnabled = Boolean(input.monthlyServiceFeeEnabled);
+  }
+  if (input.monthlyServiceFeeAutoCollect !== undefined) {
+    payload.monthlyServiceFeeAutoCollect = Boolean(input.monthlyServiceFeeAutoCollect);
+  }
+  if (input.monthlyServiceFeeBillingDay !== undefined) {
+    const cleanDay = Math.min(28, Math.max(1, Math.round(Number(input.monthlyServiceFeeBillingDay) || 1)));
+    payload.monthlyServiceFeeBillingDay = cleanDay;
+  }
+  if (input.monthlyServiceFeeNote !== undefined) {
+    payload.monthlyServiceFeeNote =
+      input.monthlyServiceFeeNote.trim().slice(0, 120) ||
+      'Biaya layanan & pemeliharaan sistem SantriPay';
+  }
+
+  try {
+    await setDoc(doc(db, 'pesantren_settings', 'profile'), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'pesantren_settings/profile');
+  }
+}
+
+export async function collectMonthlyServiceFees(input: {
+  periodKey: string;
+  feeAmount: number;
+  note: string;
+  santriIds: string[];
+  adminEmail: string;
+}): Promise<{
+  processedCount: number;
+  skippedAlreadyPaid: number;
+  skippedInsufficientBalance: number;
+  skippedInactive: number;
+  totalCollected: number;
+}> {
+  const cleanPeriod = input.periodKey.trim();
+  if (!/^\d{4}-\d{2}$/.test(cleanPeriod)) {
+    throw new Error('Format periode bulan tidak valid (harus YYYY-MM).');
+  }
+  const cleanAmount = Math.round(input.feeAmount);
+  if (cleanAmount <= 0) {
+    throw new Error('Nominal biaya layanan harus lebih besar dari Rp 0.');
+  }
+  const cleanNote =
+    input.note.trim().slice(0, 120) || 'Biaya layanan & pemeliharaan sistem SantriPay';
+  const cleanAdminEmail = input.adminEmail.trim().toLowerCase().slice(0, 160);
+
+  let processedCount = 0;
+  let skippedAlreadyPaid = 0;
+  let skippedInsufficientBalance = 0;
+  let skippedInactive = 0;
+  let totalCollected = 0;
+
+  try {
+    for (const santriId of input.santriIds) {
+      const feeDocId = `${cleanPeriod}_${santriId}`;
+      const outcome = await runTransaction(db, async (tx) => {
+        const feeRef = doc(db, 'service_fees', feeDocId);
+        const santriRef = doc(db, 'santri_profiles', santriId);
+        const [feeSnap, santriSnap] = await Promise.all([tx.get(feeRef), tx.get(santriRef)]);
+
+        if (feeSnap.exists()) {
+          return 'already_paid' as const;
+        }
+        if (!santriSnap.exists()) {
+          return 'inactive' as const;
+        }
+
+        const santri = santriSnap.data() as SantriProfile;
+        if (santri.status !== SantriStatus.ACTIVE) {
+          return 'inactive' as const;
+        }
+        if (santri.balance < cleanAmount) {
+          return 'insufficient' as const;
+        }
+
+        const balanceBefore = santri.balance;
+        const balanceAfter = balanceBefore - cleanAmount;
+        const waRef = doc(collection(db, 'wa_notifications'));
+
+        tx.update(santriRef, {
+          balance: balanceAfter,
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.set(feeRef, {
+          periodKey: cleanPeriod,
+          santriId,
+          santriName: santri.fullName.slice(0, 120),
+          nis: santri.nis.slice(0, 32),
+          amount: cleanAmount,
+          balanceBefore,
+          balanceAfter,
+          note: cleanNote,
+          processedByEmail: cleanAdminEmail,
+          waliEmail: santri.waliEmail.slice(0, 160),
+          createdAt: serverTimestamp(),
+        });
+
+        tx.set(waRef, {
+          santriId,
+          santriName: santri.fullName.slice(0, 120),
+          recipientPhone: santri.waliPhone.slice(0, 32),
+          waliEmail: santri.waliEmail.slice(0, 160),
+          eventType: 'service_fee',
+          message: `[SantriPay] Biaya layanan bulanan (${cleanPeriod} - ${cleanNote}) sebesar ${formatIDR(cleanAmount)} untuk Ananda ${santri.fullName} telah dipotong. Sisa saldo: ${formatIDR(balanceAfter)}.`.slice(
+            0,
+            500
+          ),
+          status: 'sent',
+          createdAt: serverTimestamp(),
+        });
+
+        return 'paid' as const;
+      });
+
+      if (outcome === 'paid') {
+        processedCount += 1;
+        totalCollected += cleanAmount;
+      } else if (outcome === 'already_paid') {
+        skippedAlreadyPaid += 1;
+      } else if (outcome === 'insufficient') {
+        skippedInsufficientBalance += 1;
+      } else {
+        skippedInactive += 1;
+      }
+    }
+
+    return {
+      processedCount,
+      skippedAlreadyPaid,
+      skippedInsufficientBalance,
+      skippedInactive,
+      totalCollected,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `service_fees/${cleanPeriod}`);
+  }
+}
+
+export async function updateMerchantName(
+  merchantId: string,
+  merchantName: string
+): Promise<void> {
+  const cleanName = merchantName.trim().slice(0, 120);
+  if (cleanName.length < 2) {
+    throw new Error('Nama merchant minimal 2 karakter.');
+  }
+  try {
+    await updateDoc(doc(db, 'merchants', merchantId), {
+      merchantName: cleanName,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `merchants/${merchantId}`);
+  }
+}
+
+
 

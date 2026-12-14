@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Download, FileText, HelpCircle, ShieldCheck, X } from 'lucide-react';
 import panduanMarkdown from '../../PANDUAN_PENGGUNAAN.md?raw';
+import { DEFAULT_PESANTREN_SETTINGS, type PesantrenSettings } from '../types.ts';
 
 const downloadUserGuide = () => {
   const blob = new Blob([panduanMarkdown], { type: 'text/markdown;charset=utf-8;' });
@@ -37,12 +38,16 @@ export const FAQ_ITEMS = [
     q: 'Bagaimana jika koneksi internet pondok sempat terputus saat jam istirahat?',
     a: 'Aplikasi Kasir POS dilengkapi antrean lokal sementara (Mode Offline). Kasir tetap dapat memverifikasi PIN santri secara lokal, mencatat transaksi, lalu menyinkronkannya ke buku besar begitu koneksi kembali pulih.',
   },
+  {
+    q: 'Apakah ada biaya layanan bulanan untuk kartu SantriPay?',
+    a: 'Pondok dapat menetapkan biaya layanan pemeliharaan sistem bulanan serta jadwal potong otomatis (tanggal 1–28) melalui pengaturan Admin Bendahara. Jika aktif, pemotongan diproses otomatis satu kali per bulan bagi santri aktif dengan saldo mencukupi, dan tercatat transparan di Portal Wali serta Kios Mandiri.',
+  },
 ];
 
-export const TOS_ARTICLES = [
+export const getTosArticles = (schoolName: string) => [
   {
     title: 'Pasal 1 · Ruang Lingkup Penggunaan Tertutup (Closed-Loop)',
-    body: 'Kartu SantriPay merupakan instrumen transaksi internal Pondok Pesantren Darussalam yang hanya berlaku untuk pembayaran di unit usaha resmi pondok (Kantin Putra/Putri, Koperasi Pondok, Toko Kitab, dan Jasa Laundry) serta tidak dapat diuangkan secara langsung oleh santri.',
+    body: `Kartu SantriPay merupakan instrumen transaksi internal ${schoolName} yang hanya berlaku untuk pembayaran di unit usaha resmi pondok (Kantin Putra/Putri, Koperasi Pondok, Toko Kitab, dan Jasa Laundry) serta tidak dapat diuangkan secara langsung oleh santri.`,
   },
   {
     title: 'Pasal 2 · Pengelolaan Dana Mengendap & Pencairan Merchant',
@@ -53,8 +58,8 @@ export const TOS_ARTICLES = [
     body: 'Santri dan wali berkewajiban menjaga kerahasiaan PIN transaksi. Pondok berhak mengunci kartu sementara setelah 3 kali kesalahan PIN berturut-turut dan menonaktifkan kartu secara permanen apabila dilaporkan hilang atau santri telah lulus/boyong.',
   },
   {
-    title: 'Pasal 4 · Limit Belanja Harian & Koreksi Transaksi (Refund)',
-    body: 'Sistem secara otomatis menolak transaksi yang melebihi saldo aktif atau batas belanja harian yang ditetapkan. Jika terjadi kesalahan input nominal oleh kasir, Bendahara Pondok berwenang melakukan pembatalan (refund) yang tercatat permanen di log audit.',
+    title: 'Pasal 4 · Limit Belanja Harian, Biaya Layanan, & Koreksi (Refund)',
+    body: 'Sistem otomatis menolak transaksi melebihi saldo atau batas harian. Admin Bendahara dapat menetapkan serta menagihkan biaya layanan bulanan secara transparan satu kali per periode dengan bukti mutasi dan notifikasi ke Wali Santri, serta berwenang memproses refund jika terjadi kesalahan input kasir.',
   },
   {
     title: 'Pasal 5 · Privasi & Perlindungan Data',
@@ -62,8 +67,15 @@ export const TOS_ARTICLES = [
   },
 ];
 
-export const LandingGuideAndFaq: React.FC = () => {
+interface LandingGuideAndFaqProps {
+  pesantrenSettings?: PesantrenSettings;
+}
+
+export const LandingGuideAndFaq: React.FC<LandingGuideAndFaqProps> = ({
+  pesantrenSettings = DEFAULT_PESANTREN_SETTINGS,
+}) => {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const tosArticles = getTosArticles(pesantrenSettings.schoolName);
 
   return (
     <div className="space-y-12 pt-4">
@@ -163,12 +175,12 @@ export const LandingGuideAndFaq: React.FC = () => {
               Ketentuan Layanan (TOS)
             </h2>
             <p className="text-sm text-slate-600">
-              Aturan penggunaan kartu cashless dan pengelolaan dana di lingkungan Pondok Pesantren Darussalam.
+              Aturan penggunaan kartu cashless dan pengelolaan dana di lingkungan {pesantrenSettings.schoolName}.
             </p>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-            {TOS_ARTICLES.map((art) => (
+            {tosArticles.map((art) => (
               <div key={art.title} className="space-y-1">
                 <h3 className="text-xs font-semibold text-slate-900">{art.title}</h3>
                 <p className="text-xs text-slate-600 leading-relaxed">{art.body}</p>
@@ -183,12 +195,18 @@ export const LandingGuideAndFaq: React.FC = () => {
 
 interface HelpCenterModalProps {
   initialTab: 'guide' | 'faq' | 'tos' | 'privacy';
+  pesantrenSettings?: PesantrenSettings;
   onClose: () => void;
 }
 
-export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ initialTab, onClose }) => {
+export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
+  initialTab,
+  pesantrenSettings = DEFAULT_PESANTREN_SETTINGS,
+  onClose,
+}) => {
   const [tab, setTab] = useState<'guide' | 'faq' | 'tos' | 'privacy'>(initialTab);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const tosArticles = getTosArticles(pesantrenSettings.schoolName);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -287,7 +305,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ initialTab, on
 
           {tab === 'tos' && (
             <div className="space-y-3">
-              {TOS_ARTICLES.map((art) => (
+              {tosArticles.map((art) => (
                 <div key={art.title} className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
                   <h4 className="text-xs font-semibold text-slate-900">{art.title}</h4>
                   <p className="text-xs text-slate-600 leading-relaxed">{art.body}</p>
@@ -299,7 +317,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ initialTab, on
           {tab === 'privacy' && (
             <div className="space-y-3 text-xs leading-relaxed">
               <p>
-                Seluruh data identitas santri (NIS, foto, kelas/asrama), data wali santri, serta mutasi transaksi non-tunai dikelola secara internal oleh Bagian Keuangan Pondok Pesantren Darussalam.
+                Seluruh data identitas santri (NIS, foto, kelas/asrama), data wali santri, serta mutasi transaksi non-tunai dikelola secara internal oleh Bagian Keuangan {pesantrenSettings.schoolName}.
               </p>
               <p>
                 Token QR pada kartu fisik dienkripsi dengan string acak tanpa menyimpan data saldo atau PIN mentah. PIN transaksi disimpan menggunakan hash satu arah dan hanya digunakan saat verifikasi pembayaran di kasir atau anjungan kios.

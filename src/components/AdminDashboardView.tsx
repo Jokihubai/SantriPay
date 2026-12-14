@@ -1,13 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Building2,
+  Calendar,
   CreditCard,
   Download,
+  FileDown,
   KeyRound,
   LockOpen,
   Plus,
+  Receipt,
   RotateCcw,
+  Save,
   Search,
   SlidersHorizontal,
   Store,
@@ -15,9 +20,11 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { exportBulkSantriCardsPdf } from '../lib/cardPdf.ts';
 import { formatDateTimeID, formatIDR, getTodayDateKey } from '../lib/crypto.ts';
 import {
   bulkUpdateDailyLimit,
+  collectMonthlyServiceFees,
   createCatalogItem,
   createMerchant,
   processMerchantSettlement,
@@ -26,23 +33,29 @@ import {
   registerSantriWithCard,
   replaceSantriCard,
   resetSantriPin,
+  savePesantrenSettings,
   seedDemoPesantrenData,
   unlockSantriPinLock,
+  updateMerchantName,
   updateSantriDailyLimit,
   updateUserRoleByAdmin,
 } from '../lib/ledgerService.ts';
 import { SantriCardPreviewModal } from './SantriCardPreviewModal.tsx';
 import {
+  DEFAULT_PESANTREN_SETTINGS,
   MerchantCategory,
   SantriGender,
+  SantriStatus,
   SettlementMethod,
   TopupMethod,
   UserRole,
   type CatalogItem,
   type LedgerTransaction,
   type Merchant,
+  type PesantrenSettings,
   type SantriCard,
   type SantriProfile,
+  type ServiceFeeRecord,
   type SettlementRecord,
   type TopupRecord,
   type UserAccount,
@@ -59,10 +72,14 @@ interface AdminDashboardViewProps {
   topups: TopupRecord[];
   settlements: SettlementRecord[];
   waNotifications: WaNotification[];
+  serviceFees: ServiceFeeRecord[];
   usersList: UserAccount[];
+  pesantrenSettings?: PesantrenSettings;
+  autoFeeNotice?: string | null;
+  onDismissAutoFeeNotice?: () => void;
 }
 
-type AdminTab = 'audit' | 'santri' | 'topup' | 'merchant' | 'akses';
+type AdminTab = 'audit' | 'santri' | 'topup' | 'layanan' | 'merchant' | 'akses' | 'profil';
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   adminEmail,
@@ -74,11 +91,82 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   topups,
   settlements,
   waNotifications,
+  serviceFees,
   usersList,
+  pesantrenSettings = DEFAULT_PESANTREN_SETTINGS,
+  autoFeeNotice = null,
+  onDismissAutoFeeNotice,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('audit');
   const [seeding, setSeeding] = useState(false);
   const [bannerMessage, setBannerMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const [profileForm, setProfileForm] = useState({
+    schoolName: pesantrenSettings.schoolName,
+    address: pesantrenSettings.address,
+    phone: pesantrenSettings.phone,
+    email: pesantrenSettings.email,
+    contactPerson: pesantrenSettings.contactPerson,
+    legalNote: pesantrenSettings.legalNote,
+    serviceHours: pesantrenSettings.serviceHours,
+    instagramHandle: pesantrenSettings.instagramHandle || '',
+    youtubeName: pesantrenSettings.youtubeName || '',
+    websiteUrl: pesantrenSettings.websiteUrl || '',
+    monthlyServiceFee: pesantrenSettings.monthlyServiceFee ?? 2000,
+    monthlyServiceFeeEnabled: pesantrenSettings.monthlyServiceFeeEnabled ?? true,
+    monthlyServiceFeeAutoCollect: pesantrenSettings.monthlyServiceFeeAutoCollect ?? true,
+    monthlyServiceFeeBillingDay: pesantrenSettings.monthlyServiceFeeBillingDay ?? 1,
+    monthlyServiceFeeNote:
+      pesantrenSettings.monthlyServiceFeeNote || 'Biaya layanan & pemeliharaan sistem SantriPay',
+  });
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [feePeriod, setFeePeriod] = useState(() => getTodayDateKey().slice(0, 7));
+  const [feeAmountInput, setFeeAmountInput] = useState(
+    String(pesantrenSettings.monthlyServiceFee ?? 2000)
+  );
+  const [feeEnabledInput, setFeeEnabledInput] = useState(
+    pesantrenSettings.monthlyServiceFeeEnabled ?? true
+  );
+  const [feeAutoCollectInput, setFeeAutoCollectInput] = useState(
+    pesantrenSettings.monthlyServiceFeeAutoCollect ?? true
+  );
+  const [feeBillingDayInput, setFeeBillingDayInput] = useState(
+    String(pesantrenSettings.monthlyServiceFeeBillingDay ?? 1)
+  );
+  const [feeNoteInput, setFeeNoteInput] = useState(
+    pesantrenSettings.monthlyServiceFeeNote || 'Biaya layanan & pemeliharaan sistem SantriPay'
+  );
+  const [savingFeeConfig, setSavingFeeConfig] = useState(false);
+  const [collectingFees, setCollectingFees] = useState(false);
+
+  useEffect(() => {
+    setProfileForm({
+      schoolName: pesantrenSettings.schoolName,
+      address: pesantrenSettings.address,
+      phone: pesantrenSettings.phone,
+      email: pesantrenSettings.email,
+      contactPerson: pesantrenSettings.contactPerson,
+      legalNote: pesantrenSettings.legalNote,
+      serviceHours: pesantrenSettings.serviceHours,
+      instagramHandle: pesantrenSettings.instagramHandle || '',
+      youtubeName: pesantrenSettings.youtubeName || '',
+      websiteUrl: pesantrenSettings.websiteUrl || '',
+      monthlyServiceFee: pesantrenSettings.monthlyServiceFee ?? 2000,
+      monthlyServiceFeeEnabled: pesantrenSettings.monthlyServiceFeeEnabled ?? true,
+      monthlyServiceFeeAutoCollect: pesantrenSettings.monthlyServiceFeeAutoCollect ?? true,
+      monthlyServiceFeeBillingDay: pesantrenSettings.monthlyServiceFeeBillingDay ?? 1,
+      monthlyServiceFeeNote:
+        pesantrenSettings.monthlyServiceFeeNote || 'Biaya layanan & pemeliharaan sistem SantriPay',
+    });
+    setFeeAmountInput(String(pesantrenSettings.monthlyServiceFee ?? 2000));
+    setFeeEnabledInput(pesantrenSettings.monthlyServiceFeeEnabled ?? true);
+    setFeeAutoCollectInput(pesantrenSettings.monthlyServiceFeeAutoCollect ?? true);
+    setFeeBillingDayInput(String(pesantrenSettings.monthlyServiceFeeBillingDay ?? 1));
+    setFeeNoteInput(
+      pesantrenSettings.monthlyServiceFeeNote || 'Biaya layanan & pemeliharaan sistem SantriPay'
+    );
+  }, [pesantrenSettings]);
 
   // Santri search & modal states
   const [santriSearch, setSantriSearch] = useState('');
@@ -93,6 +181,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [pinResetTarget, setPinResetTarget] = useState<SantriProfile | null>(null);
   const [newPinInput, setNewPinInput] = useState('');
   const [auditMerchantFilter, setAuditMerchantFilter] = useState<string>('all');
+  const [auditTopupMethodFilter, setAuditTopupMethodFilter] = useState<'all' | TopupMethod>('all');
+  const [auditStartDate, setAuditStartDate] = useState<string>('');
+  const [auditEndDate, setAuditEndDate] = useState<string>('');
+  const [topupStartDate, setTopupStartDate] = useState<string>('');
+  const [topupEndDate, setTopupEndDate] = useState<string>('');
+  const [topupMethodFilter, setTopupMethodFilter] = useState<'all' | TopupMethod>('all');
+  const [exportingBulkPdf, setExportingBulkPdf] = useState(false);
 
   // Register form
   const [regForm, setRegForm] = useState({
@@ -139,6 +234,239 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const today = getTodayDateKey();
 
+  const shiftDateKey = (baseDateKey: string, deltaDays: number): string => {
+    const [y, m, d] = baseDateKey.split('-').map(Number);
+    const dt = new Date(y, (m || 1) - 1, (d || 1) + deltaDays);
+    const yy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    return `${yy}-${mm}-${dd}`;
+  };
+
+  const monthStartDateKey = `${today.slice(0, 8)}01`;
+  const sevenDaysAgoDateKey = shiftDateKey(today, -6);
+
+  const getDatePreset = (start: string, end: string) => {
+    if (!start && !end) return 'all';
+    if (start === today && end === today) return 'today';
+    if (start === sevenDaysAgoDateKey && end === today) return '7days';
+    if (start === monthStartDateKey && end === today) return 'month';
+    return 'custom';
+  };
+
+  const activeDatePreset = useMemo(
+    () => getDatePreset(auditStartDate, auditEndDate),
+    [auditStartDate, auditEndDate, today, sevenDaysAgoDateKey, monthStartDateKey]
+  );
+
+  const activeTopupDatePreset = useMemo(
+    () => getDatePreset(topupStartDate, topupEndDate),
+    [topupStartDate, topupEndDate, today, sevenDaysAgoDateKey, monthStartDateKey]
+  );
+
+  const applyAuditDatePreset = (preset: 'today' | '7days' | 'month' | 'all') => {
+    if (preset === 'all') {
+      setAuditStartDate('');
+      setAuditEndDate('');
+    } else if (preset === 'today') {
+      setAuditStartDate(today);
+      setAuditEndDate(today);
+    } else if (preset === '7days') {
+      setAuditStartDate(sevenDaysAgoDateKey);
+      setAuditEndDate(today);
+    } else {
+      setAuditStartDate(monthStartDateKey);
+      setAuditEndDate(today);
+    }
+  };
+
+  const applyTopupDatePreset = (preset: 'today' | '7days' | 'month' | 'all') => {
+    if (preset === 'all') {
+      setTopupStartDate('');
+      setTopupEndDate('');
+    } else if (preset === 'today') {
+      setTopupStartDate(today);
+      setTopupEndDate(today);
+    } else if (preset === '7days') {
+      setTopupStartDate(sevenDaysAgoDateKey);
+      setTopupEndDate(today);
+    } else {
+      setTopupStartDate(monthStartDateKey);
+      setTopupEndDate(today);
+    }
+  };
+
+  const buildDateWindow = (rawStart: string, rawEnd: string) => {
+    const parseBoundary = (dateStr: string, endOfDay: boolean): number | null => {
+      if (!dateStr) return null;
+      const parts = dateStr.split('-').map(Number);
+      if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+      const [y, m, d] = parts;
+      return new Date(
+        y,
+        m - 1,
+        d,
+        endOfDay ? 23 : 0,
+        endOfDay ? 59 : 0,
+        endOfDay ? 59 : 0,
+        endOfDay ? 999 : 0
+      ).getTime();
+    };
+
+    const normalizedStart = rawStart && rawEnd && rawStart > rawEnd ? rawEnd : rawStart;
+    const normalizedEnd = rawStart && rawEnd && rawStart > rawEnd ? rawStart : rawEnd;
+
+    const startMs = parseBoundary(normalizedStart, false);
+    const endMs = parseBoundary(normalizedEnd, true);
+
+    const toMillis = (ts?: Date | { toDate?: () => Date; toMillis?: () => number } | null): number | null => {
+      if (!ts) return null;
+      if (ts instanceof Date) return ts.getTime();
+      if (typeof ts.toMillis === 'function') return ts.toMillis();
+      if (typeof ts.toDate === 'function') return ts.toDate().getTime();
+      return null;
+    };
+
+    const inRange = (ts?: Date | { toDate?: () => Date; toMillis?: () => number } | null): boolean => {
+      if (startMs === null && endMs === null) return true;
+      const ms = toMillis(ts);
+      if (ms === null) return false;
+      if (startMs !== null && ms < startMs) return false;
+      if (endMs !== null && ms > endMs) return false;
+      return true;
+    };
+
+    const formatShortDate = (dateStr: string) => {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return new Intl.DateTimeFormat('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(y, m - 1, d));
+    };
+
+    let periodLabel = 'Semua Periode';
+    if (normalizedStart && normalizedEnd) {
+      periodLabel =
+        normalizedStart === normalizedEnd
+          ? formatShortDate(normalizedStart)
+          : `${formatShortDate(normalizedStart)} – ${formatShortDate(normalizedEnd)}`;
+    } else if (normalizedStart) {
+      periodLabel = `Mulai ${formatShortDate(normalizedStart)}`;
+    } else if (normalizedEnd) {
+      periodLabel = `Sampai ${formatShortDate(normalizedEnd)}`;
+    }
+
+    return { normalizedStart, normalizedEnd, periodLabel, inRange };
+  };
+
+  const auditRecap = useMemo(() => {
+    const { normalizedStart, normalizedEnd, periodLabel, inRange } = buildDateWindow(
+      auditStartDate,
+      auditEndDate
+    );
+
+    const rangeTransactions = transactions.filter((t) => inRange(t.createdAt));
+    const filteredTransactions = rangeTransactions.filter(
+      (t) => auditMerchantFilter === 'all' || t.merchantId === auditMerchantFilter
+    );
+    const successTransactions = filteredTransactions.filter((t) => t.status === 'success');
+    const refundedTransactions = filteredTransactions.filter((t) => t.status === 'refunded');
+
+    const spendTotal = successTransactions.reduce((acc, t) => acc + (t.totalAmount || 0), 0);
+    const refundTotal = refundedTransactions.reduce((acc, t) => acc + (t.totalAmount || 0), 0);
+
+    const rangeTopups = topups.filter((t) => t.status === 'paid' && inRange(t.createdAt));
+    const filteredTopups = rangeTopups.filter(
+      (t) => auditTopupMethodFilter === 'all' || t.method === auditTopupMethodFilter
+    );
+    const topupTotal = rangeTopups.reduce((acc, t) => acc + (t.amount || 0), 0);
+    const topupTunaiList = rangeTopups.filter((t) => t.method === TopupMethod.CASH_ADMIN);
+    const topupVaList = rangeTopups.filter((t) => t.method !== TopupMethod.CASH_ADMIN);
+    const topupTunai = topupTunaiList.reduce((acc, t) => acc + (t.amount || 0), 0);
+    const topupVa = topupVaList.reduce((acc, t) => acc + (t.amount || 0), 0);
+
+    const rangeServiceFees = serviceFees.filter((sf) => inRange(sf.createdAt));
+    const serviceFeeTotal = rangeServiceFees.reduce((acc, sf) => acc + (sf.amount || 0), 0);
+
+    const rangeSettlements = settlements.filter(
+      (s) =>
+        inRange(s.settledAt) &&
+        (auditMerchantFilter === 'all' || s.merchantId === auditMerchantFilter)
+    );
+    const settlementTotal = rangeSettlements.reduce((acc, s) => acc + (s.amount || 0), 0);
+
+    const netCashflow = topupTotal - spendTotal - serviceFeeTotal;
+
+    return {
+      normalizedStart,
+      normalizedEnd,
+      periodLabel,
+      rangeTransactions,
+      filteredTransactions,
+      spendCount: successTransactions.length,
+      spendTotal,
+      refundCount: refundedTransactions.length,
+      refundTotal,
+      rangeTopups,
+      filteredTopups,
+      topupCount: rangeTopups.length,
+      topupTotal,
+      topupTunai,
+      topupTunaiCount: topupTunaiList.length,
+      topupVa,
+      topupVaCount: topupVaList.length,
+      serviceFeeCount: rangeServiceFees.length,
+      serviceFeeTotal,
+      settlementCount: rangeSettlements.length,
+      settlementTotal,
+      netCashflow,
+    };
+  }, [
+    auditStartDate,
+    auditEndDate,
+    auditMerchantFilter,
+    auditTopupMethodFilter,
+    transactions,
+    topups,
+    serviceFees,
+    settlements,
+  ]);
+
+  const topupRecap = useMemo(() => {
+    const { normalizedStart, normalizedEnd, periodLabel, inRange } = buildDateWindow(
+      topupStartDate,
+      topupEndDate
+    );
+
+    const rangeTopups = topups.filter((t) => t.status === 'paid' && inRange(t.createdAt));
+    const filteredTopups = rangeTopups.filter(
+      (t) => topupMethodFilter === 'all' || t.method === topupMethodFilter
+    );
+    const tunaiList = rangeTopups.filter((t) => t.method === TopupMethod.CASH_ADMIN);
+    const vaList = rangeTopups.filter((t) => t.method !== TopupMethod.CASH_ADMIN);
+
+    const totalAmount = rangeTopups.reduce((acc, t) => acc + (t.amount || 0), 0);
+    const tunaiAmount = tunaiList.reduce((acc, t) => acc + (t.amount || 0), 0);
+    const vaAmount = vaList.reduce((acc, t) => acc + (t.amount || 0), 0);
+    const filteredAmount = filteredTopups.reduce((acc, t) => acc + (t.amount || 0), 0);
+
+    return {
+      normalizedStart,
+      normalizedEnd,
+      periodLabel,
+      rangeTopups,
+      filteredTopups,
+      totalCount: rangeTopups.length,
+      totalAmount,
+      tunaiCount: tunaiList.length,
+      tunaiAmount,
+      vaCount: vaList.length,
+      vaAmount,
+      filteredAmount,
+    };
+  }, [topupStartDate, topupEndDate, topupMethodFilter, topups]);
+
   const kpis = useMemo(() => {
     const floatingFund = santriList.reduce((acc, s) => acc + (s.balance || 0), 0);
     const totalTopupIn = topups
@@ -148,8 +476,33 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       .filter((t) => t.status === 'success')
       .reduce((acc, t) => acc + (t.totalAmount || 0), 0);
     const totalUnsettled = merchants.reduce((acc, m) => acc + (m.unsettledBalance || 0), 0);
-    return { floatingFund, totalTopupIn, totalSpendOut, totalUnsettled };
-  }, [santriList, topups, transactions, merchants]);
+    const totalServiceFees = serviceFees.reduce((acc, sf) => acc + (sf.amount || 0), 0);
+    return { floatingFund, totalTopupIn, totalSpendOut, totalUnsettled, totalServiceFees };
+  }, [santriList, topups, transactions, merchants, serviceFees]);
+
+  const serviceFeeStats = useMemo(() => {
+    const feeNum = Math.max(0, Math.round(Number(feeAmountInput) || 0));
+    const paidSet = new Set(
+      serviceFees.filter((sf) => sf.periodKey === feePeriod).map((sf) => sf.santriId)
+    );
+    const activeSantri = santriList.filter((s) => s.status === SantriStatus.ACTIVE);
+    const alreadyPaidCount = activeSantri.filter((s) => paidSet.has(s.id)).length;
+    const readySantri = activeSantri.filter((s) => !paidSet.has(s.id) && s.balance >= feeNum);
+    const insufficientSantri = activeSantri.filter((s) => !paidSet.has(s.id) && s.balance < feeNum);
+    const periodCollected = serviceFees
+      .filter((sf) => sf.periodKey === feePeriod)
+      .reduce((acc, sf) => acc + (sf.amount || 0), 0);
+
+    return {
+      feeNum,
+      paidSet,
+      activeSantri,
+      alreadyPaidCount,
+      readySantri,
+      insufficientSantri,
+      periodCollected,
+    };
+  }, [serviceFees, santriList, feePeriod, feeAmountInput]);
 
   const filteredSantri = useMemo(() => {
     const q = santriSearch.trim().toLowerCase();
@@ -387,14 +740,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   };
 
   const handleExportCsv = () => {
-    const header = ['Invoice,Waktu,Santri,NIS,Merchant,Nominal,Saldo Sebelum,Saldo Sesudah,Status'];
-    const rows = transactions.map((t) =>
+    const header = ['Invoice,Waktu,Santri,NIS,Merchant,Item,Nominal,Saldo Sebelum,Saldo Sesudah,Status'];
+    const rows = auditRecap.filteredTransactions.map((t) =>
       [
         t.invoiceCode,
-        formatDateTimeID(t.createdAt),
-        `"${t.santriName}"`,
+        `"${formatDateTimeID(t.createdAt)}"`,
+        `"${(t.santriName || '').replace(/"/g, '""')}"`,
         t.nis,
-        `"${t.merchantName}"`,
+        `"${(t.merchantName || '').replace(/"/g, '""')}"`,
+        `"${(t.itemsSummary || '').replace(/"/g, '""')}"`,
         t.totalAmount,
         t.balanceBefore,
         t.balanceAfter,
@@ -405,9 +759,152 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `audit-santripay-${today}.csv`;
+    const rangeSlug =
+      auditRecap.normalizedStart || auditRecap.normalizedEnd
+        ? `${auditRecap.normalizedStart || 'awal'}-sd-${auditRecap.normalizedEnd || 'akhir'}`
+        : today;
+    a.download = `audit-santripay-${rangeSlug}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportTopupsCsv = (
+    rowsData: TopupRecord[],
+    startStr: string,
+    endStr: string
+  ) => {
+    const header = ['Referensi,Waktu,Santri,NIS,Metode,Nominal,Saldo Sebelum,Saldo Sesudah,Petugas,Status'];
+    const rows = rowsData.map((t) =>
+      [
+        t.referenceNo,
+        `"${formatDateTimeID(t.createdAt)}"`,
+        `"${(t.santriName || '').replace(/"/g, '""')}"`,
+        t.nis,
+        t.method === TopupMethod.CASH_ADMIN ? 'Tunai Loket Pondok' : 'Transfer Virtual Account',
+        t.amount,
+        t.balanceBefore,
+        t.balanceAfter,
+        `"${(t.processedByEmail || '').replace(/"/g, '""')}"`,
+        t.status,
+      ].join(',')
+    );
+    const blob = new Blob([[...header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const rangeSlug =
+      startStr || endStr ? `${startStr || 'awal'}-sd-${endStr || 'akhir'}` : today;
+    a.download = `rekap-topup-santripay-${rangeSlug}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportAuditRecapCsv = () => {
+    const selectedMerchantName =
+      auditMerchantFilter === 'all'
+        ? 'Semua Merchant'
+        : merchants.find((m) => m.id === auditMerchantFilter)?.merchantName || 'Merchant';
+
+    const lines: string[] = [
+      'Komponen Rekap Audit,Keterangan,Jumlah Transaksi,Nominal (IDR)',
+      `"Periode Audit","${auditRecap.periodLabel}",,`,
+      `"Filter Merchant","${selectedMerchantName.replace(/"/g, '""')}",,`,
+      `"Top-Up Masuk (Paid)","Tunai & Virtual Account",${auditRecap.topupCount},${auditRecap.topupTotal}`,
+      `"  - Top-Up Tunai Bendahara","Setoran tunai lokal",${auditRecap.topupTunaiCount},${auditRecap.topupTunai}`,
+      `"  - Top-Up Virtual Account","Transfer bank / VA",${auditRecap.topupVaCount},${auditRecap.topupVa}`,
+      `"Belanja Kantin Sukses","${selectedMerchantName.replace(/"/g, '""')}",${auditRecap.spendCount},${auditRecap.spendTotal}`,
+      `"Transaksi Refund","Saldo dikembalikan ke santri",${auditRecap.refundCount},${auditRecap.refundTotal}`,
+      `"Biaya Layanan Bulanan","Potongan administrasi santri",${auditRecap.serviceFeeCount},${auditRecap.serviceFeeTotal}`,
+      `"Pencairan Merchant (Settlement)","${selectedMerchantName.replace(/"/g, '""')}",${auditRecap.settlementCount},${auditRecap.settlementTotal}`,
+      `"Selisih Arus Kas Periode","Top-Up Masuk - Belanja - Biaya Layanan",,${auditRecap.netCashflow}`,
+      '',
+      'Rekap per Unit Usaha,Transaksi Sukses,Omzet Periode (IDR),Saldo Belum Cair Saat Ini (IDR)',
+      ...merchants.map((m) => {
+        const mTxs = auditRecap.rangeTransactions.filter(
+          (t) => t.merchantId === m.id && t.status === 'success'
+        );
+        const mVol = mTxs.reduce((acc, t) => acc + (t.totalAmount || 0), 0);
+        return `"${m.merchantName.replace(/"/g, '""')}",${mTxs.length},${mVol},${m.unsettledBalance || 0}`;
+      }),
+    ];
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const rangeSlug =
+      auditRecap.normalizedStart || auditRecap.normalizedEnd
+        ? `${auditRecap.normalizedStart || 'awal'}-sd-${auditRecap.normalizedEnd || 'akhir'}`
+        : today;
+    a.download = `rekap-audit-santripay-${rangeSlug}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSaveServiceFeeConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericFee = Math.max(0, Math.round(Number(feeAmountInput) || 0));
+    const billingDay = Math.min(28, Math.max(1, Math.round(Number(feeBillingDayInput) || 1)));
+    setSavingFeeConfig(true);
+    try {
+      await savePesantrenSettings({
+        ...profileForm,
+        monthlyServiceFee: numericFee,
+        monthlyServiceFeeEnabled: feeEnabledInput,
+        monthlyServiceFeeAutoCollect: feeAutoCollectInput,
+        monthlyServiceFeeBillingDay: billingDay,
+        monthlyServiceFeeNote:
+          feeNoteInput.trim().slice(0, 120) || 'Biaya layanan & pemeliharaan sistem SantriPay',
+      });
+      notify(
+        'ok',
+        feeEnabledInput
+          ? `Biaya layanan ${formatIDR(numericFee)}/bulan disimpan (${
+              feeAutoCollectInput ? `potong otomatis mulai tanggal ${billingDay}` : 'penagihan manual'
+            }).`
+          : 'Biaya layanan bulanan dinonaktifkan.'
+      );
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan biaya layanan.');
+    } finally {
+      setSavingFeeConfig(false);
+    }
+  };
+
+  const handleCollectServiceFees = async (targetIds: string[]) => {
+    const numericFee = Math.max(0, Math.round(Number(feeAmountInput) || 0));
+    if (!feeEnabledInput) {
+      notify('err', 'Aktifkan terlebih dahulu status Biaya Layanan Bulanan sebelum menagih.');
+      return;
+    }
+    if (numericFee <= 0) {
+      notify('err', 'Nominal biaya layanan harus lebih besar dari Rp 0.');
+      return;
+    }
+    if (targetIds.length === 0) {
+      notify('err', 'Tidak ada santri yang memenuhi syarat penagihan untuk periode ini.');
+      return;
+    }
+    setCollectingFees(true);
+    try {
+      const res = await collectMonthlyServiceFees({
+        periodKey: feePeriod,
+        feeAmount: numericFee,
+        note: feeNoteInput,
+        santriIds: targetIds,
+        adminEmail,
+      });
+      notify(
+        'ok',
+        `Penagihan periode ${feePeriod} selesai: ${res.processedCount} santri dipotong (${formatIDR(
+          res.totalCollected
+        )}), ${res.skippedAlreadyPaid} sudah lunas bulan ini, ${res.skippedInsufficientBalance} saldo belum cukup.`
+      );
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Gagal memproses biaya layanan bulanan.');
+    } finally {
+      setCollectingFees(false);
+    }
   };
 
   return (
@@ -419,8 +916,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             { id: 'audit', label: 'Audit & Arus Kas' },
             { id: 'santri', label: 'Santri & Kartu QR' },
             { id: 'topup', label: 'Top-Up Saldo' },
+            { id: 'layanan', label: 'Biaya Layanan' },
             { id: 'merchant', label: 'Merchant & Pencairan' },
             { id: 'akses', label: 'Akun & Peran' },
+            { id: 'profil', label: 'Profil Pesantren' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -458,6 +957,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </button>
         </div>
       </div>
+
+      {autoFeeNotice && (
+        <div className="p-3.5 rounded-lg border bg-emerald-50 border-emerald-200 text-emerald-900 text-sm font-medium flex items-center justify-between gap-4">
+          <span>{autoFeeNotice}</span>
+          {onDismissAutoFeeNotice && (
+            <button
+              type="button"
+              onClick={onDismissAutoFeeNotice}
+              className="text-xs font-semibold text-emerald-800 hover:underline shrink-0 cursor-pointer"
+            >
+              Tutup
+            </button>
+          )}
+        </div>
+      )}
 
       {bannerMessage && (
         <div
@@ -503,7 +1017,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           <p className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
             {formatIDR(kpis.totalSpendOut)}
           </p>
-          <p className="text-xs text-slate-500">{transactions.length} transaksi kantin</p>
+          <p className="text-xs text-slate-500">
+            {transactions.length} belanja · Layanan: {formatIDR(kpis.totalServiceFees)}
+          </p>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1">
@@ -521,17 +1037,154 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       {/* TAB 1: AUDIT & LEDGER */}
       {activeTab === 'audit' && (
         <div className="space-y-6">
+          {/* Date-Configurable Audit Recap */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Rekap Audit Keuangan per Periode Tanggal
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Atur rentang tanggal untuk merekap arus masuk, belanja kantin, biaya layanan, dan pencairan merchant.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportAuditRecapCsv}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded-lg cursor-pointer"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                Ekspor Rekap CSV
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-end justify-between gap-3 pt-1 border-t border-slate-100">
+              <div className="flex flex-wrap items-end gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                    Dari Tanggal
+                  </label>
+                  <div className="relative">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="date"
+                      value={auditStartDate}
+                      max={auditEndDate || undefined}
+                      onChange={(e) => setAuditStartDate(e.target.value)}
+                      className="pl-8 pr-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                    Sampai Tanggal
+                  </label>
+                  <div className="relative">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="date"
+                      value={auditEndDate}
+                      min={auditStartDate || undefined}
+                      onChange={(e) => setAuditEndDate(e.target.value)}
+                      className="pl-8 pr-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'today' as const, label: 'Hari Ini' },
+                  { id: '7days' as const, label: '7 Hari Terakhir' },
+                  { id: 'month' as const, label: 'Bulan Ini' },
+                  { id: 'all' as const, label: 'Semua Periode' },
+                ].map((preset) => {
+                  const isActive = activeDatePreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyAuditDatePreset(preset.id)}
+                      className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-emerald-700 text-white border-emerald-700'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/50">
+                <p className="text-xs font-medium text-slate-500">Top-Up Masuk</p>
+                <p className="text-lg font-bold font-mono tabular-nums text-emerald-700 mt-1">
+                  {formatIDR(auditRecap.topupTotal)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  {auditRecap.topupCount} top-up · Tunai {formatIDR(auditRecap.topupTunai)} · VA {formatIDR(auditRecap.topupVa)}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/50">
+                <p className="text-xs font-medium text-slate-500">
+                  Belanja Kantin{auditMerchantFilter !== 'all' ? ' (Filter)' : ''}
+                </p>
+                <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-1">
+                  {formatIDR(auditRecap.spendTotal)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  {auditRecap.spendCount} transaksi sukses
+                  {auditRecap.refundCount > 0
+                    ? ` · ${auditRecap.refundCount} refund (${formatIDR(auditRecap.refundTotal)})`
+                    : ''}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/50">
+                <p className="text-xs font-medium text-slate-500">Biaya Layanan Bulanan</p>
+                <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-1">
+                  {formatIDR(auditRecap.serviceFeeTotal)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  {auditRecap.serviceFeeCount} potongan saldo santri
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/50">
+                <p className="text-xs font-medium text-slate-500">Pencairan & Arus Bersih</p>
+                <p className="text-lg font-bold font-mono tabular-nums text-slate-900 mt-1">
+                  {formatIDR(auditRecap.settlementTotal)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  {auditRecap.settlementCount} pencairan · Arus bersih{' '}
+                  <span
+                    className={`font-semibold ${
+                      auditRecap.netCashflow >= 0 ? 'text-emerald-700' : 'text-amber-700'
+                    }`}
+                  >
+                    {auditRecap.netCashflow >= 0 ? '+' : ''}
+                    {formatIDR(auditRecap.netCashflow)}
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+
           {merchants.length > 0 && (
             <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Rekap Transaksi Real-Time per Unit Usaha / Kantin
+                  Rekap Transaksi per Unit Usaha / Kantin ({auditRecap.periodLabel})
                 </h2>
                 <span className="text-xs text-slate-500">Klik unit untuk memfilter buku besar</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {merchants.map((m) => {
-                  const mTxs = transactions.filter(
+                  const mTxs = auditRecap.rangeTransactions.filter(
                     (t) => t.merchantId === m.id && t.status === 'success'
                   );
                   const mVolume = mTxs.reduce((acc, t) => acc + t.totalAmount, 0);
@@ -569,7 +1222,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     Buku Besar Transaksi Belanja (Double-Entry Ledger)
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Mencatat posisi saldo sebelum & sesudah transaksi secara real-time untuk audit bendahara.
+                    Menampilkan {auditRecap.filteredTransactions.length} transaksi · Periode {auditRecap.periodLabel}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -588,7 +1241,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={handleExportCsv}
-                    disabled={transactions.length === 0}
+                    disabled={auditRecap.filteredTransactions.length === 0}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded-lg disabled:opacity-50 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -613,6 +1266,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </button>
                   )}
                 </div>
+              ) : auditRecap.filteredTransactions.length === 0 ? (
+                <div className="p-10 text-center space-y-3">
+                  <p className="text-sm text-slate-600">
+                    Tidak ada transaksi belanja pada periode atau filter merchant yang dipilih.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      applyAuditDatePreset('all');
+                      setAuditMerchantFilter('all');
+                    }}
+                    className="px-3.5 py-1.5 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded-lg cursor-pointer"
+                  >
+                    Tampilkan Semua Periode
+                  </button>
+                </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
@@ -627,55 +1296,52 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
-                      {transactions
-                        .filter((t) => auditMerchantFilter === 'all' || t.merchantId === auditMerchantFilter)
-                        .slice(0, 25)
-                        .map((tx) => (
-                          <tr key={tx.id} className="hover:bg-slate-50/60">
-                            <td className="py-3 px-4">
-                              <p className="font-mono text-xs font-medium text-slate-900">
-                                {tx.invoiceCode}
-                              </p>
-                              <p className="text-xs text-slate-500">{formatDateTimeID(tx.createdAt)}</p>
-                            </td>
-                            <td className="py-3 px-4">
-                              <p className="font-medium text-slate-900">{tx.santriName}</p>
-                              <p className="text-xs font-mono text-slate-500">NIS {tx.nis}</p>
-                            </td>
-                            <td className="py-3 px-4">
-                              <p className="font-medium text-slate-800">{tx.merchantName}</p>
-                              <p className="text-xs text-slate-500 truncate max-w-[200px]">
-                                {tx.itemsSummary}
-                              </p>
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono tabular-nums font-medium">
-                              <span className={tx.status === 'refunded' ? 'line-through text-slate-400' : 'text-red-700'}>
-                                -{formatIDR(tx.totalAmount)}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700">
-                              <p>{formatIDR(tx.balanceAfter)}</p>
-                              <p className="text-[11px] text-slate-400">
-                                {tx.status === 'refunded' ? 'Dikembalikan' : `dari ${formatIDR(tx.balanceBefore)}`}
-                              </p>
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              {tx.status === 'success' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleRefundTx(tx)}
-                                  title="Batalkan & kembalikan saldo santri"
-                                  className="inline-flex items-center gap-1 px-2 py-1 text-xs text-slate-600 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
-                                >
-                                  <RotateCcw className="w-3 h-3" />
-                                  Refund
-                                </button>
-                              ) : (
-                                <span className="text-xs text-amber-700 font-medium">Refunded</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
+                      {auditRecap.filteredTransactions.slice(0, 100).map((tx) => (
+                        <tr key={tx.id} className="hover:bg-slate-50/60">
+                          <td className="py-3 px-4">
+                            <p className="font-mono text-xs font-medium text-slate-900">
+                              {tx.invoiceCode}
+                            </p>
+                            <p className="text-xs text-slate-500">{formatDateTimeID(tx.createdAt)}</p>
+                          </td>
+                          <td className="py-3 px-4">
+                            <p className="font-medium text-slate-900">{tx.santriName}</p>
+                            <p className="text-xs font-mono text-slate-500">NIS {tx.nis}</p>
+                          </td>
+                          <td className="py-3 px-4">
+                            <p className="font-medium text-slate-800">{tx.merchantName}</p>
+                            <p className="text-xs text-slate-500 truncate max-w-[200px]">
+                              {tx.itemsSummary}
+                            </p>
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono tabular-nums font-medium">
+                            <span className={tx.status === 'refunded' ? 'line-through text-slate-400' : 'text-red-700'}>
+                              -{formatIDR(tx.totalAmount)}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700">
+                            <p>{formatIDR(tx.balanceAfter)}</p>
+                            <p className="text-[11px] text-slate-400">
+                              {tx.status === 'refunded' ? 'Dikembalikan' : `dari ${formatIDR(tx.balanceBefore)}`}
+                            </p>
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            {tx.status === 'success' ? (
+                              <button
+                                type="button"
+                                onClick={() => handleRefundTx(tx)}
+                                title="Batalkan & kembalikan saldo santri"
+                                className="inline-flex items-center gap-1 px-2 py-1 text-xs text-slate-600 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                Refund
+                              </button>
+                            ) : (
+                              <span className="text-xs text-amber-700 font-medium">Refunded</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -714,6 +1380,149 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
           </div>
         </div>
+
+          {/* Rekap & Rincian Top-Up Saldo dalam Periode Audit */}
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Rekap Top-Up Saldo Masuk ({auditRecap.periodLabel})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Menampilkan {auditRecap.filteredTopups.length} transaksi top-up · Total{' '}
+                  {formatIDR(
+                    auditRecap.filteredTopups.reduce((acc, t) => acc + (t.amount || 0), 0)
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={auditTopupMethodFilter}
+                  onChange={(e) =>
+                    setAuditTopupMethodFilter(e.target.value as 'all' | TopupMethod)
+                  }
+                  className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg cursor-pointer"
+                >
+                  <option value="all">Semua Metode</option>
+                  <option value={TopupMethod.CASH_ADMIN}>Tunai Loket Pondok</option>
+                  <option value={TopupMethod.VA_TRANSFER}>Transfer Virtual Account</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleExportTopupsCsv(
+                      auditRecap.filteredTopups,
+                      auditRecap.normalizedStart,
+                      auditRecap.normalizedEnd
+                    )
+                  }
+                  disabled={auditRecap.filteredTopups.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded-lg disabled:opacity-50 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Ekspor CSV Top-Up
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 border-b border-slate-100 bg-slate-50/40">
+              <div className="p-3 rounded-lg border border-slate-200 bg-white">
+                <p className="text-xs text-slate-500">Total Top-Up Periode</p>
+                <p className="text-base font-bold font-mono tabular-nums text-emerald-700 mt-0.5">
+                  {formatIDR(auditRecap.topupTotal)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {auditRecap.topupCount} transaksi masuk
+                </p>
+              </div>
+              <div className="p-3 rounded-lg border border-slate-200 bg-white">
+                <p className="text-xs text-slate-500">Tunai Loket Pondok</p>
+                <p className="text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  {formatIDR(auditRecap.topupTunai)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {auditRecap.topupTunaiCount} transaksi tunai
+                </p>
+              </div>
+              <div className="p-3 rounded-lg border border-slate-200 bg-white">
+                <p className="text-xs text-slate-500">Transfer Virtual Account</p>
+                <p className="text-base font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                  {formatIDR(auditRecap.topupVa)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {auditRecap.topupVaCount} transfer VA
+                </p>
+              </div>
+            </div>
+
+            {auditRecap.filteredTopups.length === 0 ? (
+              <div className="p-8 text-center space-y-2.5">
+                <p className="text-sm text-slate-600">
+                  Tidak ada transaksi top-up pada periode atau metode yang dipilih.
+                </p>
+                {(auditStartDate || auditEndDate || auditTopupMethodFilter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      applyAuditDatePreset('all');
+                      setAuditTopupMethodFilter('all');
+                    }}
+                    className="px-3 py-1.5 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded-lg cursor-pointer"
+                  >
+                    Tampilkan Semua Periode
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+                      <th className="py-2.5 px-4">Ref & Waktu</th>
+                      <th className="py-2.5 px-4">Santri</th>
+                      <th className="py-2.5 px-4">Metode</th>
+                      <th className="py-2.5 px-4">Petugas</th>
+                      <th className="py-2.5 px-4 text-right">Nominal</th>
+                      <th className="py-2.5 px-4 text-right">Saldo Akhir</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {auditRecap.filteredTopups.slice(0, 100).map((tp) => (
+                      <tr key={tp.id} className="hover:bg-slate-50/60">
+                        <td className="py-3 px-4">
+                          <p className="font-mono text-xs font-medium text-slate-900">
+                            {tp.referenceNo}
+                          </p>
+                          <p className="text-xs text-slate-500">{formatDateTimeID(tp.createdAt)}</p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-medium text-slate-900">{tp.santriName}</p>
+                          <p className="text-xs font-mono text-slate-500">NIS {tp.nis}</p>
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-700">
+                          {tp.method === TopupMethod.CASH_ADMIN
+                            ? 'Tunai Loket Pondok'
+                            : 'Virtual Account'}
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-500 truncate max-w-[160px]">
+                          {tp.processedByEmail || '-'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-emerald-700">
+                          +{formatIDR(tp.amount)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700">
+                          <p>{formatIDR(tp.balanceAfter)}</p>
+                          <p className="text-[11px] text-slate-400">
+                            dari {formatIDR(tp.balanceBefore)}
+                          </p>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -733,6 +1542,25 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={filteredSantri.length === 0 || exportingBulkPdf}
+                onClick={async () => {
+                  setExportingBulkPdf(true);
+                  try {
+                    await exportBulkSantriCardsPdf(filteredSantri, cards, pesantrenSettings);
+                    notify('ok', `File PDF berisi ${filteredSantri.length} kartu santri siap cetak (CR80) berhasil diunduh.`);
+                  } catch (err) {
+                    notify('err', err instanceof Error ? err.message : 'Gagal membuat file PDF kartu.');
+                  } finally {
+                    setExportingBulkPdf(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                {exportingBulkPdf ? 'Membuat PDF...' : `Cetak PDF (${filteredSantri.length})`}
+              </button>
               <button
                 type="button"
                 onClick={() => setShowBulkLimitModal(true)}
@@ -964,53 +1792,509 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </button>
           </form>
 
-          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="p-4 border-b border-slate-200">
-              <h2 className="text-base font-semibold text-slate-900">Riwayat Top-Up Saldo</h2>
+          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
+            <div className="p-4 border-b border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Rekap & Riwayat Top-Up Saldo
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Menampilkan {topupRecap.filteredTopups.length} transaksi · Periode {topupRecap.periodLabel}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={topupMethodFilter}
+                    onChange={(e) =>
+                      setTopupMethodFilter(e.target.value as 'all' | TopupMethod)
+                    }
+                    className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg cursor-pointer"
+                  >
+                    <option value="all">Semua Metode</option>
+                    <option value={TopupMethod.CASH_ADMIN}>Tunai Loket Pondok</option>
+                    <option value={TopupMethod.VA_TRANSFER}>Transfer Virtual Account</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleExportTopupsCsv(
+                        topupRecap.filteredTopups,
+                        topupRecap.normalizedStart,
+                        topupRecap.normalizedEnd
+                      )
+                    }
+                    disabled={topupRecap.filteredTopups.length === 0}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded-lg disabled:opacity-50 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Ekspor CSV
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-end justify-between gap-3 pt-2 border-t border-slate-100">
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      Dari Tanggal
+                    </label>
+                    <input
+                      type="date"
+                      value={topupStartDate}
+                      max={topupEndDate || undefined}
+                      onChange={(e) => setTopupStartDate(e.target.value)}
+                      className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      Sampai Tanggal
+                    </label>
+                    <input
+                      type="date"
+                      value={topupEndDate}
+                      min={topupStartDate || undefined}
+                      onChange={(e) => setTopupEndDate(e.target.value)}
+                      className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { id: 'today' as const, label: 'Hari Ini' },
+                    { id: '7days' as const, label: '7 Hari' },
+                    { id: 'month' as const, label: 'Bulan Ini' },
+                    { id: 'all' as const, label: 'Semua' },
+                  ].map((preset) => {
+                    const isActive = activeTopupDatePreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => applyTopupDatePreset(preset.id)}
+                        className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/50">
+                  <p className="text-[11px] text-slate-500">Total Top-Up Periode</p>
+                  <p className="text-sm font-bold font-mono tabular-nums text-emerald-700 mt-0.5">
+                    {formatIDR(topupRecap.totalAmount)}
+                  </p>
+                  <p className="text-[11px] text-slate-500">{topupRecap.totalCount} transaksi</p>
+                </div>
+                <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/50">
+                  <p className="text-[11px] text-slate-500">Tunai Loket Pondok</p>
+                  <p className="text-sm font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                    {formatIDR(topupRecap.tunaiAmount)}
+                  </p>
+                  <p className="text-[11px] text-slate-500">{topupRecap.tunaiCount} transaksi</p>
+                </div>
+                <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/50">
+                  <p className="text-[11px] text-slate-500">Transfer Virtual Account</p>
+                  <p className="text-sm font-bold font-mono tabular-nums text-slate-900 mt-0.5">
+                    {formatIDR(topupRecap.vaAmount)}
+                  </p>
+                  <p className="text-[11px] text-slate-500">{topupRecap.vaCount} transaksi</p>
+                </div>
+              </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                    <th className="py-2.5 px-4">Ref & Waktu</th>
-                    <th className="py-2.5 px-4">Santri</th>
-                    <th className="py-2.5 px-4">Metode</th>
-                    <th className="py-2.5 px-4 text-right">Nominal</th>
-                    <th className="py-2.5 px-4 text-right">Saldo Akhir</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {topups.map((tp) => (
-                    <tr key={tp.id}>
-                      <td className="py-3 px-4">
-                        <p className="font-mono text-xs font-medium text-slate-900">
-                          {tp.referenceNo}
-                        </p>
-                        <p className="text-xs text-slate-500">{formatDateTimeID(tp.createdAt)}</p>
-                      </td>
-                      <td className="py-3 px-4">
-                        <p className="font-medium text-slate-900">{tp.santriName}</p>
-                        <p className="text-xs font-mono text-slate-500">NIS {tp.nis}</p>
-                      </td>
-                      <td className="py-3 px-4 text-xs text-slate-700">
-                        {tp.method === TopupMethod.CASH_ADMIN ? 'Tunai Loket Pondok' : 'Virtual Account'}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-emerald-700">
-                        +{formatIDR(tp.amount)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700">
-                        {formatIDR(tp.balanceAfter)}
-                      </td>
+
+            {topupRecap.filteredTopups.length === 0 ? (
+              <div className="p-10 text-center space-y-2.5">
+                <p className="text-sm text-slate-600">
+                  Tidak ada transaksi top-up pada periode atau metode yang dipilih.
+                </p>
+                {(topupStartDate || topupEndDate || topupMethodFilter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      applyTopupDatePreset('all');
+                      setTopupMethodFilter('all');
+                    }}
+                    className="px-3.5 py-1.5 border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded-lg cursor-pointer"
+                  >
+                    Tampilkan Semua Periode
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+                      <th className="py-2.5 px-4">Ref & Waktu</th>
+                      <th className="py-2.5 px-4">Santri</th>
+                      <th className="py-2.5 px-4">Metode</th>
+                      <th className="py-2.5 px-4 text-right">Nominal</th>
+                      <th className="py-2.5 px-4 text-right">Saldo Akhir</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {topupRecap.filteredTopups.map((tp) => (
+                      <tr key={tp.id} className="hover:bg-slate-50/60">
+                        <td className="py-3 px-4">
+                          <p className="font-mono text-xs font-medium text-slate-900">
+                            {tp.referenceNo}
+                          </p>
+                          <p className="text-xs text-slate-500">{formatDateTimeID(tp.createdAt)}</p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-medium text-slate-900">{tp.santriName}</p>
+                          <p className="text-xs font-mono text-slate-500">NIS {tp.nis}</p>
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-700">
+                          {tp.method === TopupMethod.CASH_ADMIN ? 'Tunai Loket Pondok' : 'Virtual Account'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-emerald-700">
+                          +{formatIDR(tp.amount)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700">
+                          {formatIDR(tp.balanceAfter)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* TAB 4: MERCHANT & SETTLEMENT */}
+      {/* TAB 4: BIAYA LAYANAN BULANAN */}
+      {activeTab === 'layanan' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Form Pengaturan Tarif Biaya Layanan */}
+            <form
+              onSubmit={handleSaveServiceFeeConfig}
+              className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 h-fit"
+            >
+              <div className="flex items-start gap-3 border-b border-slate-100 pb-3">
+                <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+                  <Receipt className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Pengaturan Biaya Layanan
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Atur nominal potongan bulanan per santri aktif.
+                  </p>
+                </div>
+              </div>
+
+              <label className="flex items-center justify-between gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <div>
+                  <p className="text-xs font-semibold text-slate-900">Status Biaya Layanan</p>
+                  <p className="text-[11px] text-slate-500">
+                    {feeEnabledInput ? 'Aktif — berlaku per bulan' : 'Nonaktif — tidak ditagih'}
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={feeEnabledInput}
+                  onChange={(e) => setFeeEnabledInput(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-700 cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 p-3 rounded-lg bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+                <div>
+                  <p className="text-xs font-semibold text-emerald-950">
+                    Potong Otomatis Setiap Bulan
+                  </p>
+                  <p className="text-[11px] text-emerald-800">
+                    {feeAutoCollectInput
+                      ? 'Saldo santri otomatis terpotong saat memasuki tanggal tagih'
+                      : 'Manual — hanya dipotong saat tombol Tagih ditekan'}
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={feeAutoCollectInput}
+                  onChange={(e) => setFeeAutoCollectInput(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-700 cursor-pointer"
+                />
+              </label>
+
+              {feeAutoCollectInput && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Tanggal Mulai Potong Otomatis (1–28)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={28}
+                    value={feeBillingDayInput}
+                    onChange={(e) => setFeeBillingDayInput(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+                    required
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Mulai tanggal {feeBillingDayInput || 1} tiap bulan, santri aktif dengan saldo cukup otomatis dipotong 1x per bulan (termasuk saat top-up susulan).
+                  </p>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-slate-700">
+                  Nominal Biaya per Bulan (Rp)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={feeAmountInput}
+                  onChange={(e) => setFeeAmountInput(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+                  required
+                />
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {[0, 1000, 2000, 3000, 5000, 10000].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setFeeAmountInput(String(val))}
+                      className="px-2 py-1 text-xs font-mono bg-slate-100 hover:bg-slate-200 text-slate-700 rounded cursor-pointer"
+                    >
+                      {val === 0 ? 'Gratis' : formatIDR(val)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-slate-700">
+                  Keterangan Potongan (tampil di mutasi wali)
+                </label>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={feeNoteInput}
+                  onChange={(e) => setFeeNoteInput(e.target.value)}
+                  placeholder="Biaya layanan & pemeliharaan sistem SantriPay"
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+                  required
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingFeeConfig}
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-slate-900 text-white text-sm font-medium rounded-lg hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                {savingFeeConfig ? 'Menyimpan...' : 'Simpan Pengaturan Biaya'}
+              </button>
+            </form>
+
+            {/* Panel Penagihan Periode Bulanan */}
+            <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Proses & Jadwal Biaya Layanan Bulanan
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {feeAutoCollectInput
+                      ? `Mode otomatis aktif (mulai tgl ${feeBillingDayInput || 1}/bulan). Sistem mencegah potongan ganda pada bulan yang sama.`
+                      : 'Mode manual aktif. Gunakan tombol Tagih untuk memotong saldo santri yang siap.'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-slate-500" />
+                  <input
+                    type="month"
+                    value={feePeriod}
+                    onChange={(e) => setFeePeriod(e.target.value)}
+                    className="px-3 py-1.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <p className="text-[11px] text-slate-500">Sudah Lunas ({feePeriod})</p>
+                  <p className="text-lg font-bold font-mono tabular-nums text-emerald-700">
+                    {serviceFeeStats.alreadyPaidCount} santri
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <p className="text-[11px] text-slate-500">Siap Ditagih</p>
+                  <p className="text-lg font-bold font-mono tabular-nums text-slate-900">
+                    {serviceFeeStats.readySantri.length} santri
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <p className="text-[11px] text-slate-500">Saldo Kurang</p>
+                  <p className="text-lg font-bold font-mono tabular-nums text-amber-700">
+                    {serviceFeeStats.insufficientSantri.length} santri
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+                  <p className="text-[11px] text-emerald-800">Terkumpul ({feePeriod})</p>
+                  <p className="text-lg font-bold font-mono tabular-nums text-emerald-950">
+                    {formatIDR(serviceFeeStats.periodCollected)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="text-xs text-slate-600 space-y-0.5">
+                  <p className="font-semibold text-slate-900">
+                    Estimasi Potongan Masal: {serviceFeeStats.readySantri.length} ×{' '}
+                    {formatIDR(serviceFeeStats.feeNum)} ={' '}
+                    <span className="font-mono text-emerald-700">
+                      {formatIDR(serviceFeeStats.readySantri.length * serviceFeeStats.feeNum)}
+                    </span>
+                  </p>
+                  <p>
+                    Bukti potongan biaya layanan langsung tercatat di Portal Wali, Kios Mandiri, dan Log WhatsApp.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={
+                    collectingFees ||
+                    !feeEnabledInput ||
+                    serviceFeeStats.feeNum <= 0 ||
+                    serviceFeeStats.readySantri.length === 0
+                  }
+                  onClick={() =>
+                    handleCollectServiceFees(serviceFeeStats.readySantri.map((s) => s.id))
+                  }
+                  className="px-4 py-2.5 bg-emerald-700 text-white text-sm font-medium rounded-lg hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {collectingFees
+                    ? 'Memproses Potongan...'
+                    : `Tagih Semua (${serviceFeeStats.readySantri.length} Santri)`}
+                </button>
+              </div>
+
+              {/* Status Santri pada Periode Terpilih */}
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-700">
+                  Status Biaya Layanan Santri Aktif — Periode {feePeriod}
+                </div>
+                <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                  {serviceFeeStats.activeSantri.length === 0 ? (
+                    <p className="p-6 text-sm text-slate-500 text-center">Belum ada santri aktif.</p>
+                  ) : (
+                    serviceFeeStats.activeSantri.map((s) => {
+                      const alreadyPaid = serviceFeeStats.paidSet.has(s.id);
+                      const canPay = !alreadyPaid && s.balance >= serviceFeeStats.feeNum;
+                      return (
+                        <div key={s.id} className="px-4 py-2.5 flex items-center justify-between gap-3 text-sm">
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-900 truncate">{s.fullName}</p>
+                            <p className="text-xs text-slate-500 font-mono">
+                              NIS {s.nis} · Saldo {formatIDR(s.balance)}
+                            </p>
+                          </div>
+                          {alreadyPaid ? (
+                            <span className="text-xs font-medium text-emerald-700 shrink-0">
+                              Lunas {feePeriod}
+                            </span>
+                          ) : canPay ? (
+                            <button
+                              type="button"
+                              disabled={collectingFees || !feeEnabledInput || serviceFeeStats.feeNum <= 0}
+                              onClick={() => handleCollectServiceFees([s.id])}
+                              className="px-3 py-1 text-xs font-medium bg-slate-900 text-white rounded-md hover:bg-slate-800 disabled:opacity-40 shrink-0 cursor-pointer"
+                            >
+                              Tagih {formatIDR(serviceFeeStats.feeNum)}
+                            </button>
+                          ) : (
+                            <span className="text-xs font-medium text-amber-700 shrink-0">
+                              Saldo Belum Cukup
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Riwayat Audit Biaya Layanan */}
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  Riwayat Potongan Biaya Layanan Bulanan
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Total akumulasi biaya layanan terkumpul: {formatIDR(kpis.totalServiceFees)}
+                </p>
+              </div>
+            </div>
+            {serviceFees.length === 0 ? (
+              <p className="p-8 text-sm text-slate-500 text-center">
+                Belum ada riwayat penagihan biaya layanan bulanan.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+                      <th className="py-2.5 px-4">Periode & Waktu</th>
+                      <th className="py-2.5 px-4">Santri</th>
+                      <th className="py-2.5 px-4">Keterangan</th>
+                      <th className="py-2.5 px-4 text-right">Potongan</th>
+                      <th className="py-2.5 px-4 text-right">Saldo Akhir</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {serviceFees.slice(0, 50).map((sf) => (
+                      <tr key={sf.id} className="hover:bg-slate-50/60">
+                        <td className="py-3 px-4">
+                          <p className="font-mono text-xs font-semibold text-slate-900">
+                            {sf.periodKey}
+                          </p>
+                          <p className="text-xs text-slate-500">{formatDateTimeID(sf.createdAt)}</p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-medium text-slate-900">{sf.santriName}</p>
+                          <p className="text-xs font-mono text-slate-500">NIS {sf.nis}</p>
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-600">{sf.note}</td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-red-700">
+                          -{formatIDR(sf.amount)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700">
+                          <p>{formatIDR(sf.balanceAfter)}</p>
+                          <p className="text-[11px] text-slate-400">
+                            dari {formatIDR(sf.balanceBefore)}
+                          </p>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: MERCHANT & SETTLEMENT */}
       {activeTab === 'merchant' && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1049,13 +2333,28 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 key={m.id}
                 className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between space-y-4"
               >
-                <div className="space-y-1">
-                  <p className="text-xs text-slate-500 capitalize">
-                    {m.category.replace('_', ' ')} · Kasir: {m.kasirName}
-                  </p>
-                  <h3 className="text-base font-semibold text-slate-900">{m.merchantName}</h3>
-                  <p className="text-xs font-mono text-slate-500">{m.kasirEmail}</p>
-                </div>
+                  <div className="space-y-1">
+                    <p className="text-xs text-slate-500 capitalize">
+                      {m.category.replace('_', ' ')} · Kasir: {m.kasirName}
+                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-base font-semibold text-slate-900">{m.merchantName}</h3>
+                      {/darussalam/i.test(m.merchantName) && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const updated = m.merchantName.replace(/darussalam/gi, 'Al-Hidayah');
+                            await updateMerchantName(m.id, updated);
+                            notify('ok', `Nama merchant diperbarui menjadi ${updated}.`);
+                          }}
+                          className="px-2 py-1 text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200 rounded hover:bg-amber-100 shrink-0 cursor-pointer"
+                        >
+                          Ubah ke Al-Hidayah
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs font-mono text-slate-500">{m.kasirEmail}</p>
+                  </div>
 
                 <div className="pt-3 border-t border-slate-100 space-y-2">
                   <div className="flex items-center justify-between text-sm">
@@ -1185,11 +2484,316 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </div>
       )}
 
+      {/* TAB 6: PROFIL PESANTREN */}
+      {activeTab === 'profil' && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSavingProfile(true);
+            try {
+              await savePesantrenSettings(profileForm);
+              notify('ok', 'Profil pesantren berhasil disimpan dan langsung diperbarui di kartu santri, footer, dan ketentuan sistem.');
+            } catch (err) {
+              notify('err', err instanceof Error ? err.message : 'Gagal menyimpan profil pesantren.');
+            } finally {
+              setSavingProfile(false);
+            }
+          }}
+          className="bg-white border border-slate-200 rounded-xl p-6 space-y-6 max-w-3xl"
+        >
+          <div className="flex items-start gap-3 border-b border-slate-100 pb-4">
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Pengaturan Identitas & Kontak Pesantren
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Ubah manual nama yayasan/pesantren, alamat, nomor HP, dan email resmi. Perubahan otomatis tampil di kartu QR santri, footer, dan dokumen ketentuan layanan.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Nama Yayasan / Pondok Pesantren
+              </label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={160}
+                value={profileForm.schoolName}
+                onChange={(e) => setProfileForm({ ...profileForm, schoolName: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Alamat Lengkap Pesantren
+              </label>
+              <textarea
+                required
+                rows={2}
+                minLength={4}
+                maxLength={300}
+                value={profileForm.address}
+                onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Nomor HP / WhatsApp Bendahara
+              </label>
+              <input
+                type="text"
+                required
+                minLength={4}
+                maxLength={32}
+                value={profileForm.phone}
+                onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Email Resmi Pesantren
+              </label>
+              <input
+                type="email"
+                required
+                maxLength={160}
+                value={profileForm.email}
+                onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Kontak Person / Bagian Keuangan
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={120}
+                value={profileForm.contactPerson}
+                onChange={(e) => setProfileForm({ ...profileForm, contactPerson: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Jam Layanan Loket
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={120}
+                value={profileForm.serviceHours}
+                onChange={(e) => setProfileForm({ ...profileForm, serviceHours: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Catatan Legalitas / Akta / NSPP
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={200}
+                value={profileForm.legalNote}
+                onChange={(e) => setProfileForm({ ...profileForm, legalNote: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Instagram Resmi
+              </label>
+              <input
+                type="text"
+                maxLength={100}
+                value={profileForm.instagramHandle}
+                onChange={(e) => setProfileForm({ ...profileForm, instagramHandle: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Channel YouTube
+              </label>
+              <input
+                type="text"
+                maxLength={120}
+                value={profileForm.youtubeName}
+                onChange={(e) => setProfileForm({ ...profileForm, youtubeName: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Website / Portal Resmi
+              </label>
+              <input
+                type="text"
+                maxLength={160}
+                value={profileForm.websiteUrl}
+                onChange={(e) => setProfileForm({ ...profileForm, websiteUrl: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+              />
+            </div>
+
+            <div className="sm:col-span-2 pt-3 border-t border-slate-100">
+              <p className="text-xs font-semibold text-slate-900 mb-3">
+                Pengaturan Biaya Layanan Bulanan (Bisa Diatur Admin)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex items-center gap-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={profileForm.monthlyServiceFeeEnabled}
+                    onChange={(e) =>
+                      setProfileForm({
+                        ...profileForm,
+                        monthlyServiceFeeEnabled: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 accent-emerald-700 cursor-pointer"
+                  />
+                  <span className="text-xs font-medium text-slate-800">Aktifkan Biaya Bulanan</span>
+                </label>
+                <label className="flex items-center gap-2.5 p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={profileForm.monthlyServiceFeeAutoCollect}
+                    onChange={(e) =>
+                      setProfileForm({
+                        ...profileForm,
+                        monthlyServiceFeeAutoCollect: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 accent-emerald-700 cursor-pointer"
+                  />
+                  <span className="text-xs font-medium text-emerald-950">Potong Otomatis Tiap Bulan</span>
+                </label>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Nominal (Rp / Bulan)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={profileForm.monthlyServiceFee}
+                    onChange={(e) =>
+                      setProfileForm({
+                        ...profileForm,
+                        monthlyServiceFee: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="w-full px-3 py-1.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Tanggal Potong Otomatis (1–28)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={28}
+                    value={profileForm.monthlyServiceFeeBillingDay}
+                    onChange={(e) =>
+                      setProfileForm({
+                        ...profileForm,
+                        monthlyServiceFeeBillingDay: Math.min(
+                          28,
+                          Math.max(1, Number(e.target.value) || 1)
+                        ),
+                      })
+                    }
+                    className="w-full px-3 py-1.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Keterangan Biaya
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={profileForm.monthlyServiceFeeNote}
+                    onChange={(e) =>
+                      setProfileForm({ ...profileForm, monthlyServiceFeeNote: e.target.value })
+                    }
+                    className="w-full px-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() =>
+                setProfileForm({
+                  schoolName: DEFAULT_PESANTREN_SETTINGS.schoolName,
+                  address: DEFAULT_PESANTREN_SETTINGS.address,
+                  phone: DEFAULT_PESANTREN_SETTINGS.phone,
+                  email: DEFAULT_PESANTREN_SETTINGS.email,
+                  contactPerson: DEFAULT_PESANTREN_SETTINGS.contactPerson,
+                  legalNote: DEFAULT_PESANTREN_SETTINGS.legalNote,
+                  serviceHours: DEFAULT_PESANTREN_SETTINGS.serviceHours,
+                  instagramHandle: DEFAULT_PESANTREN_SETTINGS.instagramHandle || '',
+                  youtubeName: DEFAULT_PESANTREN_SETTINGS.youtubeName || '',
+                  websiteUrl: DEFAULT_PESANTREN_SETTINGS.websiteUrl || '',
+                  monthlyServiceFee: DEFAULT_PESANTREN_SETTINGS.monthlyServiceFee ?? 2000,
+                  monthlyServiceFeeEnabled: DEFAULT_PESANTREN_SETTINGS.monthlyServiceFeeEnabled ?? true,
+                  monthlyServiceFeeAutoCollect:
+                    DEFAULT_PESANTREN_SETTINGS.monthlyServiceFeeAutoCollect ?? true,
+                  monthlyServiceFeeBillingDay:
+                    DEFAULT_PESANTREN_SETTINGS.monthlyServiceFeeBillingDay ?? 1,
+                  monthlyServiceFeeNote:
+                    DEFAULT_PESANTREN_SETTINGS.monthlyServiceFeeNote ||
+                    'Biaya layanan & pemeliharaan sistem SantriPay',
+                })
+              }
+              className="px-3.5 py-2 text-xs font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+            >
+              Isi Default Al-Hidayah
+            </button>
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-700 text-white text-sm font-medium rounded-lg hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              {savingProfile ? 'Menyimpan...' : 'Simpan Profil Pesantren'}
+            </button>
+          </div>
+        </form>
+      )}
+
       {/* Modal: Preview & Replace Kartu QR */}
       {previewSantri && (
         <SantriCardPreviewModal
           santri={previewSantri}
           activeCard={cardById.get(previewSantri.activeCardId)}
+          pesantrenSettings={pesantrenSettings}
           onClose={() => setPreviewSantri(null)}
           onReplaceCard={handleReplaceCard}
           canManage

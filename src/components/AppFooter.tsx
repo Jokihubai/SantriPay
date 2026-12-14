@@ -9,11 +9,19 @@ import {
   Youtube,
 } from 'lucide-react';
 import { HelpCenterModal } from './HelpCenterSection.tsx';
+import { DEFAULT_PESANTREN_SETTINGS, type PesantrenSettings } from '../types.ts';
 
 type HelpModalTab = 'guide' | 'faq' | 'tos' | 'privacy' | null;
 
-export const AppFooter: React.FC = () => {
+interface AppFooterProps {
+  pesantrenSettings?: PesantrenSettings;
+}
+
+export const AppFooter: React.FC<AppFooterProps> = ({
+  pesantrenSettings = DEFAULT_PESANTREN_SETTINGS,
+}) => {
   const [helpTab, setHelpTab] = useState<HelpModalTab>(null);
+  const telHref = `tel:${pesantrenSettings.phone.replace(/[^+\d]/g, '')}`;
 
   return (
     <>
@@ -23,14 +31,14 @@ export const AppFooter: React.FC = () => {
             {/* Kolom 1: Identitas Lembaga */}
             <div className="space-y-2.5">
               <p className="text-base font-bold tracking-tight text-slate-900">
-                SantriPay · Pesantren Darussalam
+                {pesantrenSettings.schoolName}
               </p>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Sistem pengelolaan keuangan santri non-tunai terpadu untuk kantin, koperasi, anjungan kios mandiri, dan pemantauan wali santri.
               </p>
               <p className="text-xs text-slate-500 flex items-start gap-1.5 pt-1">
                 <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                <span>Jl. Raya Pesantren No. 45, Kec. Sukorejo, Jawa Timur 67161</span>
+                <span>{pesantrenSettings.address}</span>
               </p>
             </div>
 
@@ -41,12 +49,9 @@ export const AppFooter: React.FC = () => {
                 <span>Legalitas, TOS & Bantuan</span>
               </h3>
               <ul className="space-y-1.5 text-xs text-slate-600">
-                <li>Yayasan Pendidikan Islam Darussalam</li>
+                <li className="font-medium text-slate-800">{pesantrenSettings.schoolName}</li>
                 <li className="font-mono text-[11px] text-slate-500">
-                  Akta Notaris No. 14/2018 · AHU-0014829.AH.01.04
-                </li>
-                <li className="font-mono text-[11px] text-slate-500">
-                  NSPP Kemenag RI: 510035150024
+                  {pesantrenSettings.legalNote}
                 </li>
               </ul>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs">
@@ -88,28 +93,28 @@ export const AppFooter: React.FC = () => {
               </h3>
               <ul className="space-y-1.5 text-xs text-slate-600">
                 <li className="font-medium text-slate-800">
-                  Ust. Ahmad Mujib, S.E. (Kepala Keuangan)
+                  {pesantrenSettings.contactPerson}
                 </li>
                 <li>
                   <a
-                    href="tel:+6281234567890"
+                    href={telHref}
                     className="inline-flex items-center gap-1.5 hover:text-emerald-800 transition-colors font-mono"
                   >
                     <Phone className="w-3.5 h-3.5 text-slate-400" />
-                    +62 812-3456-7890 (WA / Call)
+                    {pesantrenSettings.phone} (WA / Call)
                   </a>
                 </li>
                 <li>
                   <a
-                    href="mailto:keuangan@pesantrendarussalam.id"
+                    href={`mailto:${pesantrenSettings.email}`}
                     className="inline-flex items-center gap-1.5 hover:text-emerald-800 transition-colors"
                   >
                     <Mail className="w-3.5 h-3.5 text-slate-400" />
-                    keuangan@pesantrendarussalam.id
+                    {pesantrenSettings.email}
                   </a>
                 </li>
                 <li className="text-slate-500">
-                  Layanan Loket: Senin–Sabtu, 07.30–16.00 WIB
+                  Layanan Loket: {pesantrenSettings.serviceHours}
                 </li>
               </ul>
             </div>
@@ -126,7 +131,7 @@ export const AppFooter: React.FC = () => {
                     className="inline-flex items-center gap-2 hover:text-emerald-800 transition-colors"
                   >
                     <Instagram className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Instagram · @pondokdarussalam.id</span>
+                    <span>Instagram · {pesantrenSettings.instagramHandle || '@alhidayah.tjt'}</span>
                   </a>
                 </li>
                 <li>
@@ -137,7 +142,7 @@ export const AppFooter: React.FC = () => {
                     className="inline-flex items-center gap-2 hover:text-emerald-800 transition-colors"
                   >
                     <Youtube className="w-3.5 h-3.5 text-slate-400" />
-                    <span>YouTube · Darussalam Media Official</span>
+                    <span>YouTube · {pesantrenSettings.youtubeName || 'Al-Hidayah Media Official'}</span>
                   </a>
                 </li>
                 <li>
@@ -148,7 +153,7 @@ export const AppFooter: React.FC = () => {
                     className="inline-flex items-center gap-2 hover:text-emerald-800 transition-colors"
                   >
                     <Globe className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Portal Web · pesantrendarussalam.id</span>
+                    <span>Portal Web · {pesantrenSettings.websiteUrl || 'alhidayah-rantaurasau.id'}</span>
                   </a>
                 </li>
               </ul>
@@ -158,7 +163,7 @@ export const AppFooter: React.FC = () => {
           {/* Copyright Bar */}
           <div className="pt-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
             <p>
-              &copy; {new Date().getFullYear()} Pondok Pesantren Darussalam · SantriPay Cashless Ledger. Seluruh hak cipta dilindungi undang-undang.
+              &copy; {new Date().getFullYear()} {pesantrenSettings.schoolName} · SantriPay Cashless Ledger. Seluruh hak cipta dilindungi undang-undang.
             </p>
             <p className="text-slate-400">
               Audit Pencatatan Tertutup Internal Pondok
@@ -168,7 +173,11 @@ export const AppFooter: React.FC = () => {
       </footer>
 
       {helpTab && (
-        <HelpCenterModal initialTab={helpTab} onClose={() => setHelpTab(null)} />
+        <HelpCenterModal
+          initialTab={helpTab}
+          pesantrenSettings={pesantrenSettings}
+          onClose={() => setHelpTab(null)}
+        />
       )}
     </>
   );

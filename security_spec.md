@@ -24,3 +24,5 @@
 10. **Wali Unauthorized Balance Mutation**: Wali attempting to update `balance` directly on `santri_profiles` instead of only `dailyLimit`.
 11. **ID Poisoning**: Creating any document with a document ID longer than 128 chars or containing invalid characters (`../admin`).
 12. **Client Timestamp Forgery**: Creating a `transactions` or `topups` document with a backdated `createdAt` instead of `request.time`.
+13. **Unauthorized Pesantren Profile Mutation**: Non-admin attempting to create, update, or delete `/pesantren_settings/profile`.
+14. **Unauthorized Service Fee Deduction**: Non-admin attempting to create or tamper with `/service_fees/{feeId}` or write mismatched `balanceBefore - amount != balanceAfter`.

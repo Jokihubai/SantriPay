@@ -6,6 +6,7 @@ import {
   TopupMethod,
   type LedgerTransaction,
   type SantriProfile,
+  type ServiceFeeRecord,
   type TopupRecord,
   type WaNotification,
 } from '../types.ts';
@@ -16,6 +17,7 @@ interface WaliPortalViewProps {
   transactions: LedgerTransaction[];
   topups: TopupRecord[];
   waNotifications: WaNotification[];
+  serviceFees?: ServiceFeeRecord[];
 }
 
 export const WaliPortalView: React.FC<WaliPortalViewProps> = ({
@@ -24,6 +26,7 @@ export const WaliPortalView: React.FC<WaliPortalViewProps> = ({
   transactions,
   topups,
   waNotifications,
+  serviceFees = [],
 }) => {
   const [selectedId, setSelectedId] = useState<string>(childrenSantri[0]?.id || '');
   const activeChild = useMemo(
@@ -52,6 +55,11 @@ export const WaliPortalView: React.FC<WaliPortalViewProps> = ({
   const childWa = useMemo(
     () => waNotifications.filter((w) => w.santriId === activeChild?.id),
     [waNotifications, activeChild]
+  );
+
+  const childServiceFees = useMemo(
+    () => serviceFees.filter((sf) => sf.santriId === activeChild?.id),
+    [serviceFees, activeChild]
   );
 
   if (!activeChild) {
@@ -367,6 +375,40 @@ export const WaliPortalView: React.FC<WaliPortalViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Monthly Service Fee Audit */}
+      {childServiceFees.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Riwayat Biaya Layanan Bulanan Sistem
+            </h3>
+            <span className="text-xs text-slate-500">
+              Ditetapkan & diproses oleh Bendahara Pondok
+            </span>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {childServiceFees.slice(0, 12).map((sf) => (
+              <div key={sf.id} className="p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    Periode {sf.periodKey} · {sf.note}
+                  </p>
+                  <p className="text-xs text-slate-500">{formatDateTimeID(sf.createdAt)}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-mono tabular-nums font-semibold text-red-700">
+                    -{formatIDR(sf.amount)}
+                  </p>
+                  <p className="text-xs font-mono text-slate-400">
+                    Sisa {formatIDR(sf.balanceAfter)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

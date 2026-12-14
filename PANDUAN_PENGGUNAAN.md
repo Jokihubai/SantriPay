@@ -1,5 +1,5 @@
 # Panduan Lengkap Penggunaan Aplikasi SantriPay
-**Ekosistem Transaksi Non-Tunai (Cashless) Terpadu Pondok Pesantren Darussalam**
+**Ekosistem Transaksi Non-Tunai (Cashless) Terpadu YAYASAN PONDOK PESANTREN AL-HIDAYAH**
 
 ---
 
@@ -59,21 +59,23 @@ Dashboard Bendahara memiliki **4 kartu ringkasan KPI** di bagian atas:
 - **Belum Dicairkan Merchant**: Total omzet digital di kantin/koperasi yang belum diserahkan oleh bendahara.
 
 ### 3.1 Tab Audit & Arus Kas
-1. **Rekap Real-Time per Kantin**: Klik salah satu kartu merchant di bagian atas untuk memfilter tabel buku besar khusus unit usaha tersebut. Klik ulang untuk menampilkan semua merchant.
-2. **Audit Double-Entry Ledger**: Setiap baris transaksi menampilkan Invoice, Waktu, Nama & NIS Santri, Item Belanja, Nominal, serta posisi **Saldo Akhir** dan **Saldo Sebelumnya**.
-3. **Membatalkan / Refund Transaksi**: Jika kasir salah memasukkan nominal belanja, klik tombol **Refund** pada baris transaksi terkait. Saldo santri langsung dikembalikan dan status berubah menjadi `Refunded`.
-4. **Ekspor Laporan CSV**: Klik tombol **Ekspor CSV** untuk mengunduh laporan transaksi ke format spreadsheet (`.csv`) untuk arsip pembukuan yayasan.
-5. **Log Notifikasi WhatsApp**: Panel sebelah kanan menampilkan seluruh bukti pesan otomatis yang dikirim ke WhatsApp wali santri (belanja, top-up, penggantian kartu, hingga peringatan salah PIN).
+1. **Filter Tanggal & Rekap Audit Keuangan**: Pilih **Dari Tanggal** dan **Sampai Tanggal** (atau gunakan tombol cepat **Hari Ini**, **7 Hari Terakhir**, **Bulan Ini**, **Semua Periode**) untuk melihat rekap Top-Up Masuk (Tunai & VA), Belanja Kantin, Refund, Biaya Layanan Bulanan, Pencairan Merchant, dan Selisih Arus Kas pada periode tersebut.
+2. **Rekap Real-Time per Kantin**: Kartu unit usaha otomatis menghitung jumlah transaksi & omzet sesuai rentang tanggal aktif. Klik salah satu kartu merchant untuk memfilter tabel buku besar khusus unit usaha tersebut, lalu klik ulang untuk menampilkan semua merchant.
+3. **Audit Double-Entry Ledger**: Setiap baris transaksi menampilkan Invoice, Waktu, Nama & NIS Santri, Item Belanja, Nominal, serta posisi **Saldo Akhir** dan **Saldo Sebelumnya** sesuai filter periode.
+4. **Rekap Top-Up Saldo Masuk**: Bagian bawah tab Audit menampilkan rincian transaksi top-up sesuai periode tanggal yang sama, lengkap dengan pemisahan metode **Tunai Loket Pondok** vs **Transfer Virtual Account** dan tombol **Ekspor CSV Top-Up**.
+5. **Membatalkan / Refund Transaksi**: Jika kasir salah memasukkan nominal belanja, klik tombol **Refund** pada baris transaksi terkait. Saldo santri langsung dikembalikan dan status berubah menjadi `Refunded`.
+6. **Ekspor Rekap & Laporan CSV**: Klik **Ekspor Rekap CSV** untuk mengunduh ringkasan arus kas periode & per kantin, atau **Ekspor CSV** pada buku besar untuk mengunduh rincian transaksi terfilter ke format spreadsheet (`.csv`).
+7. **Log Notifikasi WhatsApp**: Panel sebelah kanan menampilkan seluruh bukti pesan otomatis yang dikirim ke WhatsApp wali santri (belanja, top-up, biaya layanan, penggantian kartu, hingga peringatan salah PIN).
 
 ### 3.2 Tab Santri & Kartu QR
 1. **Registrasi Santri Baru**:
    - Klik tombol **Registrasi Santri** di kanan atas toolbar.
    - Isi **NIS**, **Gender/Asrama**, **Nama Lengkap**, **Kelas & Asrama**, **Nama Wali**, **No. WhatsApp Wali**, **Email Akun Portal Wali**, **Saldo Awal**, **Limit Harian**, serta **PIN Keamanan (4–6 digit angka)**.
    - Klik **Simpan & Cetak QR**. Sistem otomatis menghasilkan nomor Virtual Account unik dan token QR terenkripsi (`SNT-...`).
-2. **Melihat & Mencetak Kartu Fisik QR**:
+2. **Melihat & Mencetak Kartu Fisik QR ke PDF**:
    - Cari santri memakai kolom pencarian (nama, NIS, atau asrama) atau filter `Semua / Santri Putra / Santri Putri`.
-   - Klik tombol **Kartu QR** pada baris santri untuk membuka pratinjau kartu fisik (menampilkan foto, nama, NIS, kelas/asrama, nomor kartu, dan QR Code terenkripsi).
-   - Gunakan tombol cetak pada modal untuk mencetak kartu ke bahan PVC/ID Card.
+   - **Cetak Satuan**: Klik tombol **Kartu QR** pada baris santri untuk membuka pratinjau kartu fisik (foto, nama, NIS, kelas/asrama, nomor kartu, dan QR Code terenkripsi), lalu klik **Unduh Kartu PDF** (format standar kartu PVC CR80 85,6 × 54 mm sisi depan & belakang siap potong) atau **Print Browser**.
+   - **Cetak Massal**: Klik tombol **Cetak PDF** di toolbar tabel santri untuk mengunduh seluruh kartu santri dalam satu berkas PDF A4 siap cetak.
 3. **Blokir & Ganti Kartu Hilang Secara Instan**:
    - Buka **Kartu QR** pada santri yang kartunya hilang atau rusak.
    - Pilih fitur ganti/blokir kartu dan masukkan alasan penggantian.
@@ -85,12 +87,13 @@ Dashboard Bendahara memiliki **4 kartu ringkasan KPI** di bagian atas:
    - Jika santri lupa PIN, klik tombol **PIN** pada baris santri, masukkan 4–6 digit PIN baru, lalu klik **Simpan PIN Baru**.
    - Jika kartu terkunci akibat salah PIN 3 kali berturut-turut, tombol **Buka PIN** berwarna merah akan muncul di baris santri tersebut agar admin bisa langsung membuka kunci sebelum 5 menit berakhir.
 
-### 3.3 Tab Top-Up Saldo (Loket Pondok)
+### 3.3 Tab Top-Up Saldo (Loket Pondok & Rekap Top-Up)
 1. Buka tab **Top-Up Saldo**.
 2. Pilih nama santri pada kolom **Pilih Santri**.
 3. Pilih metode pembayaran: **Tunai Loket Pondok** (setoran langsung wali saat menjenguk) atau **Transfer Virtual Account**.
 4. Masukkan nominal pengisian (atau klik tombol cepat `Rp 20.000`, `Rp 50.000`, `Rp 100.000`, `Rp 250.000`).
 5. Klik **Proses Top-Up & Kirim Bukti WA**. Saldo santri bertambah seketika dan bukti transaksi tercatat di log WA.
+6. Pada panel **Rekap & Riwayat Top-Up Saldo**, atur **Dari Tanggal / Sampai Tanggal** (atau tombol cepat **Hari Ini**, **7 Hari**, **Bulan Ini**, **Semua**) dan filter metode untuk memantau total setoran tunai maupun Virtual Account serta mengekspornya ke CSV.
 
 ### 3.4 Tab Merchant & Pencairan (Settlement)
 1. **Daftar Merchant Baru**: Klik **Daftar Merchant Baru**, isi nama kantin/unit usaha, kategori (`Kantin`, `Koperasi`, `Toko Kitab`, `Laundry`), nama penanggung jawab, dan email kasir.
@@ -104,6 +107,17 @@ Dashboard Bendahara memiliki **4 kartu ringkasan KPI** di bagian atas:
 1. Buka tab **Akun & Peran**.
 2. Setiap pengguna yang pernah login akan tampil di daftar akun.
 3. Gunakan dropdown di kolom **Ubah Peran** untuk menetapkan hak akses akun sebagai **Admin / Bendahara**, **Kasir Kantin / Kios**, atau **Wali Santri**.
+
+### 3.6 Tab Profil Pesantren (Pengaturan Lembaga)
+1. Buka tab **Profil Pesantren** di dashboard Bendahara.
+2. Ubah secara manual **Nama Pesantren**, **Alamat Lengkap**, **Nomor HP / WhatsApp**, **Email Resmi**, **Kontak Person**, **Legalitas**, **Jam Layanan**, dan **Media Sosial**.
+3. Klik **Simpan Profil Pesantren** untuk langsung memperbarui tampilan di footer, kartu PVC santri, serta halaman Ketentuan Layanan (TOS).
+
+### 3.7 Tab Biaya Layanan Bulanan
+1. Buka tab **Biaya Layanan** di dashboard Bendahara (atau atur tarif pada bagian bawah **Profil Pesantren**).
+2. Aktifkan status **Biaya Layanan** dan opsi **Potong Otomatis Setiap Bulan**, pilih **Tanggal Mulai Potong Otomatis (1–28)**, isi **Nominal Biaya per Bulan (Rp)**, serta **Keterangan Potongan**, lalu klik **Simpan Pengaturan Biaya**.
+3. Begitu memasuki tanggal potong setiap bulan dan Admin membuka aplikasi, sistem otomatis memotong saldo santri aktif yang mencukupi (termasuk santri yang baru menerima top-up susulan) maksimal **1 kali per bulan** tanpa potongan ganda.
+4. Admin juga tetap dapat memilih periode (`YYYY-MM`) dan klik **Tagih Semua** atau **Tagih** per santri secara langsung kapan saja. Seluruh bukti potongan langsung muncul di Audit Bendahara, Portal Wali, Kios Mandiri, dan Log WhatsApp.
 
 ---
 
@@ -199,10 +213,10 @@ Buka **SantriPay** dari rumah melalui browser HP/komputer, lalu login menggunaka
 
 ## 8. Kontak Layanan Keuangan Pondok
 
-Apabila membutuhkan bantuan terkait pemblokiran kartu darurat, koreksi transaksi, atau penautan akun Wali Santri, silakan hubungi Bagian Keuangan Pondok Pesantren Darussalam:
+Apabila membutuhkan bantuan terkait pemblokiran kartu darurat, koreksi transaksi, atau penautan akun Wali Santri, silakan hubungi Bagian Keuangan YAYASAN PONDOK PESANTREN AL-HIDAYAH:
 
-- **Penanggung Jawab**: Ust. Ahmad Mujib, S.E. (Kepala Keuangan)
-- **Telepon / WhatsApp**: `+62 812-3456-7890`
-- **Email Resmi**: `keuangan@pesantrendarussalam.id`
+- **Penanggung Jawab**: Bagian Keuangan & Bendahara Pondok
+- **Telepon / WhatsApp**: `08137736907`
+- **Email Resmi**: `alhidayah.tjt@gmail.com`
 - **Jam Layanan Loket**: Senin–Sabtu, pukul `07.30–16.00 WIB`
-- **Alamat**: Jl. Raya Pesantren No. 45, Kec. Sukorejo, Jawa Timur 67161
+- **Alamat**: Jl. Madrasah SK 21 Dusun Tri Mulya RT13/RW00, Kec. Rantau Rasau
