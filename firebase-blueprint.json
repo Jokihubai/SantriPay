@@ -1,0 +1,242 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Verified super admin registry for Pondok Bendahara.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Operational accounts for Admin, Kasir, and Wali Santri.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "role": { "type": "string", "enum": ["admin", "kasir", "wali"] },
+        "merchantId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "role", "createdAt", "updatedAt"]
+    },
+    "SantriProfile": {
+      "title": "SantriProfile",
+      "description": "Master student ledger profile with balance, daily limit, hashed PIN, and card linkage.",
+      "type": "object",
+      "properties": {
+        "nis": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["putra", "putri"] },
+        "classRoom": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "waliName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "waliPhone": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "waliEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "vaNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "balance": { "type": "number" },
+        "dailyLimit": { "type": "number" },
+        "dailySpent": { "type": "number" },
+        "lastSpentDate": { "type": "string", "maxLength": 16 },
+        "pinHash": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "pinLength": { "type": "number" },
+        "failedPinAttempts": { "type": "number" },
+        "lockedUntil": { "type": "number" },
+        "activeCardId": { "type": "string", "maxLength": 128 },
+        "activeQrToken": { "type": "string", "minLength": 8, "maxLength": 128, "pattern": "^SNT-[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["active", "graduated", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "nis", "fullName", "gender", "classRoom", "waliName", "waliPhone", "waliEmail",
+        "vaNumber", "balance", "dailyLimit", "dailySpent", "lastSpentDate",
+        "pinHash", "pinLength", "failedPinAttempts", "lockedUntil",
+        "activeCardId", "activeQrToken", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "SantriCard": {
+      "title": "SantriCard",
+      "description": "Physical PVC/RFID + encrypted QR card record decoupled from santri balance.",
+      "type": "object",
+      "properties": {
+        "santriId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nis": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "qrToken": { "type": "string", "minLength": 8, "maxLength": 128, "pattern": "^SNT-[a-zA-Z0-9_\\-]+$" },
+        "cardNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "reasonDeactivated": { "type": "string", "maxLength": 120 },
+        "waliEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "issuedAt": { "type": "string", "format": "date-time" },
+        "deactivatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["santriId", "nis", "qrToken", "cardNumber", "isActive", "waliEmail", "issuedAt"]
+    },
+    "Merchant": {
+      "title": "Merchant",
+      "description": "Pondok business unit (Kantin, Koperasi, Toko Kitab, Laundry) and unsettled balance.",
+      "type": "object",
+      "properties": {
+        "merchantName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["kantin", "koperasi", "toko_kitab", "laundry"] },
+        "kasirName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "kasirEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "unsettledBalance": { "type": "number" },
+        "totalSettled": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "merchantName", "category", "kasirName", "kasirEmail",
+        "unsettledBalance", "totalSettled", "isActive", "createdAt", "updatedAt"
+      ]
+    },
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "Product catalog item for merchant POS.",
+      "type": "object",
+      "properties": {
+        "merchantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "price": { "type": "number" },
+        "stock": { "type": "number" },
+        "category": { "type": "string", "maxLength": 60 },
+        "isAvailable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["merchantId", "name", "price", "stock", "category", "isAvailable", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Immutable double-entry ledger transaction for canteen/coop spending.",
+      "type": "object",
+      "properties": {
+        "invoiceCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "santriId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "santriName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nis": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "merchantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchantName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "cardId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "totalAmount": { "type": "number" },
+        "balanceBefore": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "itemsSummary": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "status": { "type": "string", "enum": ["success", "failed", "refunded"] },
+        "cashierEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "waliEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "invoiceCode", "santriId", "santriName", "nis", "merchantId", "merchantName",
+        "cardId", "totalAmount", "balanceBefore", "balanceAfter", "itemsSummary",
+        "status", "cashierEmail", "waliEmail", "createdAt"
+      ]
+    },
+    "Topup": {
+      "title": "Topup",
+      "description": "Balance top-up record via cash counter or Virtual Account.",
+      "type": "object",
+      "properties": {
+        "santriId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "santriName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nis": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "amount": { "type": "number" },
+        "balanceBefore": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "method": { "type": "string", "enum": ["cash_admin", "va_transfer"] },
+        "referenceNo": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "processedByEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "waliEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["pending", "paid", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "santriId", "santriName", "nis", "amount", "balanceBefore", "balanceAfter",
+        "method", "referenceNo", "processedByEmail", "waliEmail", "status", "createdAt"
+      ]
+    },
+    "Settlement": {
+      "title": "Settlement",
+      "description": "Merchant disbursement audit log by Pondok Bendahara.",
+      "type": "object",
+      "properties": {
+        "merchantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchantName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "adminEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["tunai", "transfer_bank"] },
+        "notes": { "type": "string", "maxLength": 240 },
+        "settledAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["merchantId", "merchantName", "adminEmail", "amount", "method", "settledAt"]
+    },
+    "WaNotification": {
+      "title": "WaNotification",
+      "description": "WhatsApp gateway notification log for guardians and admins.",
+      "type": "object",
+      "properties": {
+        "santriId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "santriName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recipientPhone": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "waliEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "eventType": { "type": "string", "enum": ["purchase", "topup", "pin_lock", "card_replace"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["sent"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["santriId", "santriName", "recipientPhone", "waliEmail", "eventType", "message", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role registry documents."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User accounts for admin, kasir, and wali santri."
+    },
+    "/santri_profiles/{santriId}": {
+      "schema": { "$ref": "#/entities/SantriProfile" },
+      "description": "Santri ledger profiles and PIN hashes."
+    },
+    "/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/SantriCard" },
+      "description": "Physical QR cards decoupled from santri balances."
+    },
+    "/merchants/{merchantId}": {
+      "schema": { "$ref": "#/entities/Merchant" },
+      "description": "Pondok business units and unsettled omzet balances."
+    },
+    "/catalog_items/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "Product catalog for merchant POS."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Immutable double-entry ledger transaction logs."
+    },
+    "/topups/{topupId}": {
+      "schema": { "$ref": "#/entities/Topup" },
+      "description": "Cash and Virtual Account top-up logs."
+    },
+    "/settlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/Settlement" },
+      "description": "Merchant settlement payout logs."
+    },
+    "/wa_notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/WaNotification" },
+      "description": "WhatsApp notification log entries."
+    }
+  }
+}

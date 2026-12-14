@@ -1,0 +1,6 @@
+{
+  "name": "SantriPay — Sistem Keuangan & Kartu Cashless Pesantren",
+  "description": "Sistem transaksi non-tunai pesantren dengan kartu QR terenkripsi, PIN keamanan, kasir POS kantin, kios mandiri santri, pencairan dana merchant, dan portal wali santri.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

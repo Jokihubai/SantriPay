@@ -1,0 +1,420 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'mujib110588@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasUserProfile() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isKasir() {
+      return isSignedIn() && hasUserProfile() && getUserProfile().role == 'kasir';
+    }
+
+    function isStaff() {
+      return isAdmin() || isKasir();
+    }
+
+    function isWaliOf(waliEmail) {
+      return isSignedIn() && request.auth.token.email == waliEmail;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'role', 'merchantId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && data.role in ['admin', 'kasir', 'wali']
+        && (!('merchantId' in data) || (data.merchantId is string && data.merchantId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSantri(data) {
+      return data.keys().hasAll([
+          'nis', 'fullName', 'gender', 'classRoom', 'waliName', 'waliPhone', 'waliEmail',
+          'vaNumber', 'balance', 'dailyLimit', 'dailySpent', 'lastSpentDate',
+          'pinHash', 'pinLength', 'failedPinAttempts', 'lockedUntil',
+          'activeCardId', 'activeQrToken', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'nis', 'fullName', 'gender', 'classRoom', 'photoUrl', 'waliName', 'waliPhone', 'waliEmail',
+          'vaNumber', 'balance', 'dailyLimit', 'dailySpent', 'lastSpentDate',
+          'pinHash', 'pinLength', 'failedPinAttempts', 'lockedUntil',
+          'activeCardId', 'activeQrToken', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.nis is string && data.nis.size() >= 3 && data.nis.size() <= 32 && data.nis.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.gender in ['putra', 'putri']
+        && data.classRoom is string && data.classRoom.size() >= 1 && data.classRoom.size() <= 80
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.waliName is string && data.waliName.size() >= 1 && data.waliName.size() <= 120
+        && data.waliPhone is string && data.waliPhone.size() >= 4 && data.waliPhone.size() <= 32
+        && data.waliEmail is string && data.waliEmail.size() >= 3 && data.waliEmail.size() <= 160
+        && data.vaNumber is string && data.vaNumber.size() >= 6 && data.vaNumber.size() <= 32
+        && data.balance is number && data.balance >= 0
+        && data.dailyLimit is number && data.dailyLimit >= 0
+        && data.dailySpent is number && data.dailySpent >= 0
+        && data.lastSpentDate is string && data.lastSpentDate.size() >= 8 && data.lastSpentDate.size() <= 16
+        && data.pinHash is string && data.pinHash.size() >= 16 && data.pinHash.size() <= 128
+        && data.pinLength is number && data.pinLength >= 4 && data.pinLength <= 6
+        && data.failedPinAttempts is number && data.failedPinAttempts >= 0 && data.failedPinAttempts <= 5
+        && data.lockedUntil is number && data.lockedUntil >= 0
+        && data.activeCardId is string && data.activeCardId.size() <= 128
+        && data.activeQrToken is string && data.activeQrToken.size() >= 8 && data.activeQrToken.size() <= 128 && data.activeQrToken.matches('^SNT-[a-zA-Z0-9_\\-]+$')
+        && data.status in ['active', 'graduated', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCard(data) {
+      return data.keys().hasAll(['santriId', 'nis', 'qrToken', 'cardNumber', 'isActive', 'waliEmail', 'issuedAt'])
+        && data.keys().hasOnly(['santriId', 'nis', 'qrToken', 'cardNumber', 'isActive', 'reasonDeactivated', 'waliEmail', 'issuedAt', 'deactivatedAt'])
+        && isValidId(data.santriId)
+        && data.nis is string && data.nis.size() >= 3 && data.nis.size() <= 32
+        && data.qrToken is string && data.qrToken.size() >= 8 && data.qrToken.size() <= 128 && data.qrToken.matches('^SNT-[a-zA-Z0-9_\\-]+$')
+        && data.cardNumber is string && data.cardNumber.size() >= 4 && data.cardNumber.size() <= 40
+        && data.isActive is bool
+        && (!('reasonDeactivated' in data) || (data.reasonDeactivated is string && data.reasonDeactivated.size() <= 120))
+        && data.waliEmail is string && data.waliEmail.size() >= 3 && data.waliEmail.size() <= 160
+        && data.issuedAt is timestamp
+        && (!('deactivatedAt' in data) || data.deactivatedAt is timestamp || data.deactivatedAt == null);
+    }
+
+    function isValidMerchant(data) {
+      return data.keys().hasAll([
+          'merchantName', 'category', 'kasirName', 'kasirEmail',
+          'unsettledBalance', 'totalSettled', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'merchantName', 'category', 'kasirName', 'kasirEmail',
+          'unsettledBalance', 'totalSettled', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.merchantName is string && data.merchantName.size() >= 2 && data.merchantName.size() <= 120
+        && data.category in ['kantin', 'koperasi', 'toko_kitab', 'laundry']
+        && data.kasirName is string && data.kasirName.size() >= 2 && data.kasirName.size() <= 120
+        && data.kasirEmail is string && data.kasirEmail.size() >= 3 && data.kasirEmail.size() <= 160
+        && data.unsettledBalance is number && data.unsettledBalance >= 0
+        && data.totalSettled is number && data.totalSettled >= 0
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogItem(data) {
+      return data.keys().hasAll(['merchantId', 'name', 'price', 'stock', 'category', 'isAvailable', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['merchantId', 'name', 'price', 'stock', 'category', 'isAvailable', 'createdAt', 'updatedAt'])
+        && isValidId(data.merchantId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.price is number && data.price > 0
+        && data.stock is number && data.stock >= 0
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.isAvailable is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'invoiceCode', 'santriId', 'santriName', 'nis', 'merchantId', 'merchantName',
+          'cardId', 'totalAmount', 'balanceBefore', 'balanceAfter', 'itemsSummary',
+          'status', 'cashierEmail', 'waliEmail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'invoiceCode', 'santriId', 'santriName', 'nis', 'merchantId', 'merchantName',
+          'cardId', 'totalAmount', 'balanceBefore', 'balanceAfter', 'itemsSummary',
+          'status', 'cashierEmail', 'waliEmail', 'createdAt'
+        ])
+        && data.invoiceCode is string && data.invoiceCode.size() >= 4 && data.invoiceCode.size() <= 64
+        && isValidId(data.santriId)
+        && data.santriName is string && data.santriName.size() >= 1 && data.santriName.size() <= 120
+        && data.nis is string && data.nis.size() >= 1 && data.nis.size() <= 32
+        && isValidId(data.merchantId)
+        && data.merchantName is string && data.merchantName.size() >= 1 && data.merchantName.size() <= 120
+        && isValidId(data.cardId)
+        && data.totalAmount is number && data.totalAmount > 0
+        && data.balanceBefore is number && data.balanceBefore >= 0
+        && data.balanceAfter is number && data.balanceAfter >= 0
+        && data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 240
+        && data.status in ['success', 'failed', 'refunded']
+        && data.cashierEmail is string && data.cashierEmail.size() >= 3 && data.cashierEmail.size() <= 160
+        && data.waliEmail is string && data.waliEmail.size() >= 3 && data.waliEmail.size() <= 160
+        && data.createdAt is timestamp
+        && ((data.status == 'success' && data.balanceBefore - data.totalAmount == data.balanceAfter) || data.status != 'success');
+    }
+
+    function isValidTopup(data) {
+      return data.keys().hasAll([
+          'santriId', 'santriName', 'nis', 'amount', 'balanceBefore', 'balanceAfter',
+          'method', 'referenceNo', 'processedByEmail', 'waliEmail', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'santriId', 'santriName', 'nis', 'amount', 'balanceBefore', 'balanceAfter',
+          'method', 'referenceNo', 'processedByEmail', 'waliEmail', 'status', 'createdAt'
+        ])
+        && isValidId(data.santriId)
+        && data.santriName is string && data.santriName.size() >= 1 && data.santriName.size() <= 120
+        && data.nis is string && data.nis.size() >= 1 && data.nis.size() <= 32
+        && data.amount is number && data.amount > 0
+        && data.balanceBefore is number && data.balanceBefore >= 0
+        && data.balanceAfter is number && data.balanceAfter >= 0
+        && data.balanceBefore + data.amount == data.balanceAfter
+        && data.method in ['cash_admin', 'va_transfer']
+        && data.referenceNo is string && data.referenceNo.size() >= 3 && data.referenceNo.size() <= 64
+        && data.processedByEmail is string && data.processedByEmail.size() >= 3 && data.processedByEmail.size() <= 160
+        && data.waliEmail is string && data.waliEmail.size() >= 3 && data.waliEmail.size() <= 160
+        && data.status in ['pending', 'paid', 'failed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSettlement(data) {
+      return data.keys().hasAll(['merchantId', 'merchantName', 'adminEmail', 'amount', 'method', 'settledAt'])
+        && data.keys().hasOnly(['merchantId', 'merchantName', 'adminEmail', 'amount', 'method', 'notes', 'settledAt'])
+        && isValidId(data.merchantId)
+        && data.merchantName is string && data.merchantName.size() >= 1 && data.merchantName.size() <= 120
+        && data.adminEmail is string && data.adminEmail.size() >= 3 && data.adminEmail.size() <= 160
+        && data.amount is number && data.amount > 0
+        && data.method in ['tunai', 'transfer_bank']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && data.settledAt is timestamp;
+    }
+
+    function isValidWaNotification(data) {
+      return data.keys().hasAll(['santriId', 'santriName', 'recipientPhone', 'waliEmail', 'eventType', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['santriId', 'santriName', 'recipientPhone', 'waliEmail', 'eventType', 'message', 'status', 'createdAt'])
+        && isValidId(data.santriId)
+        && data.santriName is string && data.santriName.size() >= 1 && data.santriName.size() <= 120
+        && data.recipientPhone is string && data.recipientPhone.size() >= 4 && data.recipientPhone.size() <= 32
+        && data.waliEmail is string && data.waliEmail.size() >= 3 && data.waliEmail.size() <= 160
+        && data.eventType in ['purchase', 'topup', 'pin_lock', 'card_replace']
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.status == 'sent'
+        && data.createdAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(adminId)
+        && isValidAdmin(incoming())
+        && incoming().createdAt == request.time
+        && ((request.auth.uid == adminId && request.auth.token.email == 'mujib110588@gmail.com' && incoming().email == request.auth.token.email && incoming().uid == request.auth.uid) || isAdmin());
+      allow update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin()) ||
+          (request.auth.uid == userId && incoming().uid == request.auth.uid && incoming().email == request.auth.token.email && incoming().role == 'wali')
+        );
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (request.auth.uid == userId && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /santri_profiles/{santriId} {
+      allow get: if isStaff() || (isSignedIn() && existing().waliEmail == request.auth.token.email);
+      allow list: if isStaff() || (isSignedIn() && resource.data.waliEmail == request.auth.token.email);
+      allow create: if isAdmin()
+        && isValidId(santriId)
+        && isValidSantri(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(santriId)
+        && isValidSantri(incoming())
+        && incoming().nis == existing().nis
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isKasir() && incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'dailySpent', 'lastSpentDate', 'failedPinAttempts', 'lockedUntil', 'updatedAt'])) ||
+          (isWaliOf(existing().waliEmail) && incoming().diff(existing()).affectedKeys().hasOnly(['dailyLimit', 'updatedAt'])) ||
+          (isWaliOf(existing().waliEmail) && incoming().balance >= existing().balance && incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /cards/{cardId} {
+      allow get: if isStaff() || (isSignedIn() && existing().waliEmail == request.auth.token.email);
+      allow list: if isStaff() || (isSignedIn() && resource.data.waliEmail == request.auth.token.email);
+      allow create: if isAdmin()
+        && isValidId(cardId)
+        && isValidCard(incoming())
+        && incoming().issuedAt == request.time
+        && (
+          exists(/databases/$(database)/documents/santri_profiles/$(incoming().santriId)) ||
+          existsAfter(/databases/$(database)/documents/santri_profiles/$(incoming().santriId))
+        );
+      allow update: if isAdmin()
+        && isValidId(cardId)
+        && isValidCard(incoming())
+        && incoming().santriId == existing().santriId
+        && incoming().issuedAt == existing().issuedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'reasonDeactivated', 'deactivatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /merchants/{merchantId} {
+      allow get, list: if isStaff();
+      allow create: if isAdmin()
+        && isValidId(merchantId)
+        && isValidMerchant(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(merchantId)
+        && isValidMerchant(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isKasir() && incoming().unsettledBalance >= existing().unsettledBalance && incoming().diff(existing()).affectedKeys().hasOnly(['unsettledBalance', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /catalog_items/{itemId} {
+      allow get, list: if isStaff();
+      allow create: if isAdmin()
+        && isValidId(itemId)
+        && isValidCatalogItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          exists(/databases/$(database)/documents/merchants/$(incoming().merchantId)) ||
+          existsAfter(/databases/$(database)/documents/merchants/$(incoming().merchantId))
+        );
+      allow update: if isSignedIn()
+        && isValidId(itemId)
+        && isValidCatalogItem(incoming())
+        && incoming().merchantId == existing().merchantId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isKasir() && incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /transactions/{txId} {
+      allow get: if isStaff() || (isSignedIn() && existing().waliEmail == request.auth.token.email);
+      allow list: if isStaff() || (isSignedIn() && resource.data.waliEmail == request.auth.token.email);
+      allow create: if isStaff()
+        && isValidId(txId)
+        && isValidTransaction(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/santri_profiles/$(incoming().santriId))
+        && exists(/databases/$(database)/documents/merchants/$(incoming().merchantId))
+        && exists(/databases/$(database)/documents/cards/$(incoming().cardId));
+      allow update: if isAdmin()
+        && isValidId(txId)
+        && isValidTransaction(incoming())
+        && incoming().santriId == existing().santriId
+        && incoming().createdAt == existing().createdAt
+        && existing().status != 'refunded'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+
+    match /topups/{topupId} {
+      allow get: if isStaff() || (isSignedIn() && existing().waliEmail == request.auth.token.email);
+      allow list: if isStaff() || (isSignedIn() && resource.data.waliEmail == request.auth.token.email);
+      allow create: if isSignedIn()
+        && isValidId(topupId)
+        && isValidTopup(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/santri_profiles/$(incoming().santriId))
+        && (
+          isAdmin() ||
+          (isWaliOf(incoming().waliEmail) && incoming().method == 'va_transfer')
+        );
+      allow update, delete: if false;
+    }
+
+    match /settlements/{settlementId} {
+      allow get, list: if isStaff();
+      allow create: if isAdmin()
+        && isValidId(settlementId)
+        && isValidSettlement(incoming())
+        && incoming().settledAt == request.time
+        && exists(/databases/$(database)/documents/merchants/$(incoming().merchantId));
+      allow update, delete: if false;
+    }
+
+    match /wa_notifications/{notifId} {
+      allow get: if isStaff() || (isSignedIn() && existing().waliEmail == request.auth.token.email);
+      allow list: if isStaff() || (isSignedIn() && resource.data.waliEmail == request.auth.token.email);
+      allow create: if isSignedIn()
+        && isValidId(notifId)
+        && isValidWaNotification(incoming())
+        && incoming().createdAt == request.time
+        && (
+          exists(/databases/$(database)/documents/santri_profiles/$(incoming().santriId)) ||
+          existsAfter(/databases/$(database)/documents/santri_profiles/$(incoming().santriId))
+        )
+        && (isStaff() || isWaliOf(incoming().waliEmail));
+      allow update, delete: if false;
+    }
+  }
+}
